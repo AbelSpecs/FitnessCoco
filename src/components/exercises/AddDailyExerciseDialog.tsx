@@ -46,7 +46,10 @@ import {
   formatExerciseDescriptionWithStudentId,
   getNextAvailableSuperSetTag,
   isUserIndependent,
+  isVariantExercise,
+  resolveCoachIdForExerciseQuery,
 } from "@/utils/exerciseFilter";
+import { useTranslation } from "@/i18n";
 import {
   getMuscleGroups,
   getExerciseByMuscleGroupId,
@@ -103,6 +106,7 @@ export function AddDailyExerciseDialog({
   existingExercises = [],
 }: AddDailyExerciseDialogProps) {
   const { user } = useAuthStore();
+  const { t, pick } = useTranslation();
 
   const [muscleGroups, setMuscleGroups] = useState<MuscleGroupSelect[]>([]);
   const [exercises, setExercises] = useState<ExerciseSelect[]>([]);
@@ -199,12 +203,16 @@ export function AddDailyExerciseDialog({
     setSelectedMuscleGroupId(muscleGroupId);
     setSelectedExerciseId(null);
     try {
-      const raw = await getExerciseByMuscleGroupId(muscleGroupId);
+      const queryCoachId = resolveCoachIdForExerciseQuery(user);
+      const raw = await getExerciseByMuscleGroupId(muscleGroupId, queryCoachId);
       const visible = filterExercisesForUser(raw, user, studentId);
       setExercises(visible);
     } catch (err) {
       console.error("Error al obtener ejercicios:", err);
-      notify.error("Error", "No se pudieron cargar los ejercicios");
+      notify.error(
+        t("common.error"),
+        pick("No se pudieron cargar los ejercicios", "Could not load exercises"),
+      );
     }
   };
 
@@ -212,13 +220,20 @@ export function AddDailyExerciseDialog({
     if (!selectedMuscleGroupId || refreshing) return;
     setRefreshing(true);
     try {
-      const raw = await getExerciseByMuscleGroupId(selectedMuscleGroupId);
+      const queryCoachId = resolveCoachIdForExerciseQuery(user);
+      const raw = await getExerciseByMuscleGroupId(selectedMuscleGroupId, queryCoachId);
       const visible = filterExercisesForUser(raw, user, studentId);
       setExercises(visible);
-      notify.success("Lista actualizada", "Ejercicios recargados");
+      notify.success(
+        pick("Lista actualizada", "List refreshed"),
+        pick("Ejercicios recargados", "Exercises reloaded"),
+      );
     } catch (err) {
       console.error("Error al refrescar ejercicios:", err);
-      notify.error("Error", "No se pudieron refrescar los ejercicios");
+      notify.error(
+        t("common.error"),
+        pick("No se pudieron refrescar los ejercicios", "Could not refresh exercises"),
+      );
     } finally {
       setRefreshing(false);
     }
@@ -264,7 +279,7 @@ export function AddDailyExerciseDialog({
   const copySet = (set: DailyExerciseSetsForm) => {
     setCopiedSet({ ...set });
     notify.success(
-      "Serie copiada",
+      pick("Serie copiada", "Set copied"),
       `${set.targetReps || "0"} reps • ${formatWeightWithEquivalent(set.targetWeight)}`,
     );
   };
@@ -275,7 +290,10 @@ export function AddDailyExerciseDialog({
       id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     };
     setSets((prev) => [newSet, ...prev]);
-    notify.created("Serie duplicada", "Se añadió una copia arriba");
+    notify.created(
+      pick("Serie duplicada", "Set duplicated"),
+      pick("Se añadió una copia arriba", "Added a copy at the top"),
+    );
   };
 
   const pasteSet = () => {
@@ -285,7 +303,10 @@ export function AddDailyExerciseDialog({
       id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     };
     setSets((prev) => [newSet, ...prev]);
-    notify.created("Serie pegada", "Se añadió la serie copiada arriba");
+    notify.created(
+      pick("Serie pegada", "Set pasted"),
+      pick("Se añadió la serie copiada arriba", "Added copied set at the top"),
+    );
   };
 
   const removeSet = (id: string | number) => {
@@ -325,19 +346,28 @@ export function AddDailyExerciseDialog({
     if (isSavingRef.current || saving) return;
 
     if (!selectedMuscleGroupId) {
-      notify.error("Falta grupo muscular", "Selecciona el grupo muscular");
+      notify.error(
+        pick("Falta grupo muscular", "Muscle group required"),
+        pick("Selecciona el grupo muscular", "Select a muscle group"),
+      );
       return;
     }
     if (!selectedExerciseId) {
-      notify.error("Falta ejercicio", "Selecciona el ejercicio a realizar");
+      notify.error(
+        pick("Falta ejercicio", "Exercise required"),
+        pick("Selecciona el ejercicio a realizar", "Select an exercise"),
+      );
       return;
     }
 
     const incomplete = sets.some((s) => !s.targetReps || !s.targetWeight || !s.restTime);
     if (incomplete) {
       notify.error(
-        "Sets incompletos",
-        "Completa las repeticiones, peso y descanso para cada serie",
+        pick("Sets incompletos", "Incomplete sets"),
+        pick(
+          "Completa las repeticiones, peso y descanso para cada serie",
+          "Fill in reps, weight, and rest for every set",
+        ),
       );
       return;
     }
@@ -403,12 +433,24 @@ export function AddDailyExerciseDialog({
         superSetOrder: response.superSetOrder ?? superSetOrderClean,
       };
 
-      notify.created("Ejercicio agregado", `${newExercise.exerciseName} se añadió a la rutina`);
+      notify.created(
+        pick("Ejercicio agregado", "Exercise added"),
+        pick(
+          `${newExercise.exerciseName} se añadió a la rutina`,
+          `${newExercise.exerciseName} was added to the routine`,
+        ),
+      );
       onExerciseAdded(newExercise);
       handleClose();
     } catch (err) {
       console.error("Error al guardar ejercicio en la rutina:", err);
-      notify.error("Error al guardar", "Ocurrió un error al añadir el ejercicio a la rutina");
+      notify.error(
+        t("exercises.saveErrorTitle"),
+        pick(
+          "Ocurrió un error al añadir el ejercicio a la rutina",
+          "Could not add the exercise to the routine",
+        ),
+      );
     } finally {
       isSavingRef.current = false;
       setSaving(false);
@@ -421,11 +463,14 @@ export function AddDailyExerciseDialog({
 
     const name = newExerciseForm.name.trim();
     if (!name) {
-      notify.error("Falta el nombre", "Escribe el nombre del ejercicio");
+      notify.error(t("exercises.missingNameTitle"), t("exercises.missingNameDesc"));
       return;
     }
     if (!newExerciseForm.muscleGroupId) {
-      notify.error("Falta grupo muscular", "Selecciona el grupo muscular");
+      notify.error(
+        pick("Falta grupo muscular", "Muscle group required"),
+        pick("Selecciona el grupo muscular", "Select a muscle group"),
+      );
       return;
     }
 
@@ -491,7 +536,8 @@ export function AddDailyExerciseDialog({
 
       // If the selected muscle group matches, automatically select this muscle group and refresh list
       setSelectedMuscleGroupId(newExerciseForm.muscleGroupId);
-      const raw = await getExerciseByMuscleGroupId(newExerciseForm.muscleGroupId);
+      const queryCoachId = resolveCoachIdForExerciseQuery(user);
+      const raw = await getExerciseByMuscleGroupId(newExerciseForm.muscleGroupId, queryCoachId);
       const visible = filterExercisesForUser(raw, user, studentId);
       setExercises(visible);
 
@@ -501,13 +547,22 @@ export function AddDailyExerciseDialog({
         setSelectedExerciseId(foundNew.id);
       }
 
-      notify.created("Ejercicio creado", "El ejercicio está disponible para seleccionarlo");
+      notify.created(
+        t("exercises.createdToast"),
+        pick(
+          "El ejercicio está disponible para seleccionarlo",
+          "The exercise is ready to be selected",
+        ),
+      );
       setShowNewExerciseDialog(false);
       setNewExerciseForm({ name: "", muscleGroupId: 0, videoUrl: "", description: "" });
       setSelectedExerciseVideoFile(null);
     } catch (err) {
       console.error("Error al crear nuevo ejercicio:", err);
-      notify.error("Error al crear", "Ocurrió un error al registrar el ejercicio");
+      notify.error(
+        pick("Error al crear", "Error creating"),
+        pick("Ocurrió un error al registrar el ejercicio", "Could not create the exercise"),
+      );
     } finally {
       setSavingNewExercise(false);
       setIsUploadingVideo(false);
@@ -527,11 +582,13 @@ export function AddDailyExerciseDialog({
             </div>
             <DialogTitle className="font-display text-2xl flex items-center gap-2">
               <Dumbbell className="h-5 w-5 text-primary-glow" />
-              Agregar ejercicio a la rutina
+              {pick("Agregar ejercicio a la rutina", "Add exercise to routine")}
             </DialogTitle>
             <DialogDescription>
-              Selecciona el ejercicio, define las series y añádelo directamente al entrenamiento de
-              este día.
+              {pick(
+                "Selecciona el ejercicio, define las series y añádelo directamente al entrenamiento de este día.",
+                "Select an exercise, configure sets, and add it directly to today's workout.",
+              )}
             </DialogDescription>
           </DialogHeader>
 
@@ -540,11 +597,11 @@ export function AddDailyExerciseDialog({
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                  Grupo Muscular
+                  {pick("Grupo Muscular", "Muscle Group")}
                 </Label>
                 <SearchableSelect
                   value={selectedMuscleGroupId ? String(selectedMuscleGroupId) : ""}
-                  placeholder="Selecciona grupo muscular"
+                  placeholder={pick("Selecciona grupo muscular", "Select muscle group")}
                   options={muscleGroups.map((g) => ({ value: String(g.id), label: g.name }))}
                   onValueChange={(val) => handleMuscleGroupChange(Number(val))}
                   className="mt-1.5 bg-background/60 border-border focus:ring-primary/40"
@@ -554,7 +611,7 @@ export function AddDailyExerciseDialog({
               <div>
                 <div className="flex items-center justify-between">
                   <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                    Ejercicio
+                    {pick("Ejercicio", "Exercise")}
                   </Label>
                   <Button
                     type="button"
@@ -562,7 +619,7 @@ export function AddDailyExerciseDialog({
                     size="icon"
                     onClick={handleRefreshExercises}
                     disabled={!selectedMuscleGroupId || refreshing}
-                    title="Refrescar lista"
+                    title={pick("Refrescar lista", "Refresh list")}
                     className="h-6 w-6 rounded-md hover:text-primary-glow"
                   >
                     <RefreshCw className={`h-3 w-3 ${refreshing ? "animate-spin" : ""}`} />
@@ -572,10 +629,18 @@ export function AddDailyExerciseDialog({
                   value={selectedExerciseId ? String(selectedExerciseId) : ""}
                   placeholder={
                     selectedMuscleGroupId
-                      ? "Selecciona ejercicio"
-                      : "Primero elige un grupo muscular"
+                      ? pick("Selecciona ejercicio", "Select exercise")
+                      : pick("Primero elige un grupo muscular", "First choose a muscle group")
                   }
-                  options={exercises.map((e) => ({ value: String(e.id), label: e.name }))}
+                  options={exercises.map((e) => {
+                    const variant = isVariantExercise(e);
+                    return {
+                      value: String(e.id),
+                      label: e.name,
+                      badge: variant ? t("exercises.tagVariant") : t("exercises.tagBase"),
+                      badgeVariant: variant ? "variant" : "base",
+                    };
+                  })}
                   onValueChange={(val) => setSelectedExerciseId(Number(val))}
                   className="mt-1.5 bg-background/60 border-border focus:ring-primary/40"
                 />
@@ -592,8 +657,10 @@ export function AddDailyExerciseDialog({
                     }}
                     className="text-xs text-muted-foreground hover:text-primary-glow transition-colors underline-offset-4"
                   >
-                    ¿No encuentras el ejercicio?{" "}
-                    <span className="text-primary-glow font-medium">Crea uno</span>
+                    {pick("¿No encuentras el ejercicio?", "Can't find the exercise?")}{" "}
+                    <span className="text-primary-glow font-medium">
+                      {pick("Crea uno", "Create one")}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -601,7 +668,6 @@ export function AddDailyExerciseDialog({
 
             {/* Sets & Reps */}
             <div className="space-y-3">
-              {/* Botón de Serie Combinada (Link) y Configuración de Descanso Unificado */}
               <div className="rounded-xl border border-border/80 bg-background/50 p-3 space-y-2.5">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <Button
@@ -615,29 +681,44 @@ export function AddDailyExerciseDialog({
                         : "border-dashed border-border hover:border-amber-500/60 hover:text-amber-500 h-8 px-3 text-xs transition-all"
                     }
                   >
-                    <Link2 className={`h-3.5 w-3.5 mr-1.5 ${isSuperSet ? "text-black" : "text-amber-500"}`} />
-                    {isSuperSet ? "Serie Combinada Activada" : "Vincular a Serie Combinada"}
+                    <Link2
+                      className={`h-3.5 w-3.5 mr-1.5 ${isSuperSet ? "text-black" : "text-amber-500"}`}
+                    />
+                    {isSuperSet
+                      ? pick("Serie Combinada Activada", "Superset Enabled")
+                      : pick("Vincular a Serie Combinada", "Link to Superset")}
                   </Button>
                   <span className="text-[11px] text-muted-foreground">
                     {isSuperSet
                       ? hasExistingInSelectedTag
-                        ? `Ejercicio #${effectiveOrder} vinculado a Serie #${effectiveTag}`
-                        : `1er ejercicio de Serie #${effectiveTag}: define el descanso único`
-                      : "Vincula ejercicios en combinación sin descanso entre series"}
+                        ? pick(
+                            `Ejercicio #${effectiveOrder} vinculado a Serie #${effectiveTag}`,
+                            `Exercise #${effectiveOrder} linked to Superset #${effectiveTag}`,
+                          )
+                        : pick(
+                            `1er ejercicio de Serie #${effectiveTag}: define el descanso único`,
+                            `1st exercise of Superset #${effectiveTag}: set shared rest`,
+                          )
+                      : pick(
+                          "Vincula ejercicios en combinación sin descanso entre series",
+                          "Combine exercises back-to-back with shared rest",
+                        )}
                   </span>
                 </div>
 
                 {isSuperSet && (
                   <div className="pt-2.5 border-t border-border/60 space-y-2.5 animate-in fade-in-50 duration-200">
-                    {/* Selector de Combinaciones */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between flex-wrap gap-1">
                         <Label className="text-[11px] font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Link2 className="h-3.5 w-3.5" />
-                          Combinación para este día:
+                          {pick("Combinación para este día:", "Superset for this day:")}
                         </Label>
                         <span className="text-[10px] text-muted-foreground">
-                          Varias combinaciones posibles (#A, #B, #C...)
+                          {pick(
+                            "Varias combinaciones posibles (#A, #B, #C…)",
+                            "Multiple supersets supported (#A, #B, #C…)",
+                          )}
                         </span>
                       </div>
 
@@ -658,12 +739,12 @@ export function AddDailyExerciseDialog({
                                   : "border-border/80 hover:border-amber-500/50 hover:text-amber-400"
                               }`}
                             >
-                              Serie #{tag} {count > 0 ? `(${count} ej.)` : ""}
+                              {pick(`Serie #${tag}`, `Set #${tag}`)}{" "}
+                              {count > 0 ? pick(`(${count} ej.)`, `(${count} ex.)`) : ""}
                             </Button>
                           );
                         })}
 
-                        {/* Opción para crear una nueva combinación */}
                         {(!existingTags.includes(nextAvailableTag) || existingTags.length === 0) && (
                           <Button
                             type="button"
@@ -676,30 +757,40 @@ export function AddDailyExerciseDialog({
                                 : "border-amber-500/60 text-amber-400 hover:bg-amber-500/10"
                             }`}
                           >
-                            + Nueva Serie (#{nextAvailableTag})
+                            {pick(
+                              `+ Nueva Serie (#${nextAvailableTag})`,
+                              `+ New Superset (#${nextAvailableTag})`,
+                            )}
                           </Button>
                         )}
                       </div>
                     </div>
 
-                    {/* Detalle de la combinación seleccionada */}
                     {hasExistingInSelectedTag ? (
                       <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 flex items-center justify-between gap-3 flex-wrap">
                         <div className="flex items-center gap-2">
                           <span className="h-6 px-2 rounded bg-amber-500 text-black text-xs font-bold flex items-center">
-                            #{effectiveTag} • Ejercicio #{effectiveOrder}
+                            #{effectiveTag} • {pick(`Ejercicio #${effectiveOrder}`, `Exercise #${effectiveOrder}`)}
                           </span>
                           <div className="text-xs">
                             <p className="font-medium text-foreground">
-                              Vinculado a Serie Combinada #{effectiveTag} existente
+                              {pick(
+                                `Vinculado a Serie Combinada #${effectiveTag} existente`,
+                                `Linked to existing Superset #${effectiveTag}`,
+                              )}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              Descanso sincronizado con el 1er ejercicio ({firstExerciseInSelectedTag?.exerciseName || "Ejercicio #1"})
+                              {pick(
+                                `Descanso sincronizado con el 1er ejercicio (${firstExerciseInSelectedTag?.exerciseName || "Ejercicio #1"})`,
+                                `Rest synced with 1st exercise (${firstExerciseInSelectedTag?.exerciseName || "Exercise #1"})`,
+                              )}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 bg-background/60 px-2.5 py-1 rounded-md border border-border">
-                          <span className="text-[11px] text-muted-foreground">Descanso único:</span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {pick("Descanso único:", "Shared rest:")}
+                          </span>
                           <span className="text-xs font-bold text-amber-400 font-mono">
                             {establishedRestInSelectedTag}s
                           </span>
@@ -710,14 +801,17 @@ export function AddDailyExerciseDialog({
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2">
                             <span className="h-6 px-2 rounded bg-amber-500 text-black text-xs font-bold flex items-center">
-                              #{effectiveTag} • Ejercicio #1
+                              #{effectiveTag} • {pick("Ejercicio #1", "Exercise #1")}
                             </span>
                             <Label className="text-[11px] uppercase tracking-widest text-amber-400 font-semibold">
-                              Descanso Único para Serie #{effectiveTag}
+                              {pick(
+                                `Descanso Único para Serie #${effectiveTag}`,
+                                `Shared Rest for Superset #${effectiveTag}`,
+                              )}
                             </Label>
                           </div>
                           <span className="text-[10px] text-muted-foreground">
-                            Reemplaza el descanso en las series
+                            {pick("Reemplaza el descanso en las series", "Overrides rest across sets")}
                           </span>
                         </div>
 
@@ -725,7 +819,7 @@ export function AddDailyExerciseDialog({
                           <RestTimeInput
                             value={combinedRestTime}
                             onChange={handleCombinedRestTimeChange}
-                            placeholder="Ej. 90"
+                            placeholder={pick("Ej. 90", "e.g. 90")}
                             compact
                           />
                           <div className="flex items-center gap-1 flex-wrap">
@@ -756,7 +850,7 @@ export function AddDailyExerciseDialog({
               <div className="flex items-center justify-between mb-2">
                 <h3 className="font-display text-sm flex items-center gap-1.5 text-foreground">
                   <Layers className="h-4 w-4 text-primary-glow" />
-                  Series programadas ({sets.length})
+                  {pick(`Series programadas (${sets.length})`, `Planned sets (${sets.length})`)}
                 </h3>
               </div>
 
@@ -772,7 +866,7 @@ export function AddDailyExerciseDialog({
                           {idx + 1}
                         </div>
                         <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                          Serie {idx + 1}
+                          {pick(`Serie ${idx + 1}`, `Set ${idx + 1}`)}
                         </span>
                       </div>
                       <div className="flex items-center gap-1">
@@ -782,9 +876,9 @@ export function AddDailyExerciseDialog({
                           size="sm"
                           onClick={() => copySet(set)}
                           className="h-7 px-2 text-[11px] text-muted-foreground hover:text-primary-glow hover:bg-primary/10"
-                          title="Copiar valores de esta serie para pegar"
+                          title={pick("Copiar valores de esta serie para pegar", "Copy set values")}
                         >
-                          <Copy className="h-3.5 w-3.5 mr-1" /> Copiar
+                          <Copy className="h-3.5 w-3.5 mr-1" /> {pick("Copiar", "Copy")}
                         </Button>
                         <Button
                           type="button"
@@ -792,9 +886,12 @@ export function AddDailyExerciseDialog({
                           size="sm"
                           onClick={() => duplicateSet(set)}
                           className="h-7 px-2 text-[11px] text-muted-foreground hover:text-primary-glow hover:bg-primary/10"
-                          title="Duplicar esta serie inmediatamente arriba"
+                          title={pick(
+                            "Duplicar esta serie inmediatamente arriba",
+                            "Duplicate this set at the top",
+                          )}
                         >
-                          <CopyPlus className="h-3.5 w-3.5 mr-1" /> Duplicar
+                          <CopyPlus className="h-3.5 w-3.5 mr-1" /> {pick("Duplicar", "Duplicate")}
                         </Button>
                         <Button
                           type="button"
@@ -803,7 +900,7 @@ export function AddDailyExerciseDialog({
                           disabled={sets.length === 1}
                           onClick={() => removeSet(set.id)}
                           className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10"
-                          title="Eliminar serie"
+                          title={pick("Eliminar serie", "Remove set")}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -827,7 +924,7 @@ export function AddDailyExerciseDialog({
                       </div>
                       <div>
                         <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                          <Layers className="h-3 w-3" /> Peso
+                          <Layers className="h-3 w-3" /> {pick("Peso", "Weight")}
                         </Label>
                         <WeightInput
                           value={set.targetWeight}
@@ -838,7 +935,12 @@ export function AddDailyExerciseDialog({
                       </div>
                       <div>
                         <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                          <Repeat className="h-3 w-3" /> Descanso {isSuperSet && <span className="text-amber-400 text-[9px]">(Fijo)</span>}
+                          <Repeat className="h-3 w-3" /> {pick("Descanso", "Rest")}{" "}
+                          {isSuperSet && (
+                            <span className="text-amber-400 text-[9px]">
+                              ({pick("Fijo", "Locked")})
+                            </span>
+                          )}
                         </Label>
                         <RestTimeInput
                           value={set.restTime}
@@ -861,8 +963,8 @@ export function AddDailyExerciseDialog({
                   size="sm"
                   className="w-full flex-1 border-dashed border-primary/40 hover:bg-primary/10 text-xs"
                 >
-                  <Plus className="h-3.5 w-3.5 mr-1 text-primary-glow" /> Añadir nueva serie
-                  (arriba)
+                  <Plus className="h-3.5 w-3.5 mr-1 text-primary-glow" />{" "}
+                  {pick("Añadir nueva serie (arriba)", "Add new set (at top)")}
                 </Button>
                 {copiedSet && (
                   <Button
@@ -871,10 +973,10 @@ export function AddDailyExerciseDialog({
                     variant="outline"
                     size="sm"
                     className="w-full sm:w-auto border-primary/60 bg-primary/10 hover:bg-primary/20 text-primary-glow text-xs"
-                    title="Pegar la serie copiada arriba"
+                    title={pick("Pegar la serie copiada arriba", "Paste copied set at top")}
                   >
-                    <ClipboardPaste className="h-3.5 w-3.5 mr-1" /> Pegar serie (
-                    {copiedSet.targetReps} reps •{" "}
+                    <ClipboardPaste className="h-3.5 w-3.5 mr-1" />{" "}
+                    {pick("Pegar serie", "Paste set")} ({copiedSet.targetReps} reps •{" "}
                     {formatWeightWithEquivalent(copiedSet.targetWeight)})
                   </Button>
                 )}
@@ -884,12 +986,15 @@ export function AddDailyExerciseDialog({
             {/* Notes */}
             <div>
               <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                Notas / Indicaciones
+                {pick("Notas / Indicaciones", "Notes / Cues")}
               </Label>
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Observaciones de técnica, tempo, sensaciones..."
+                placeholder={pick(
+                  "Observaciones de técnica, tempo, sensaciones…",
+                  "Technique, tempo, or training cues…",
+                )}
                 maxLength={500}
                 className="mt-1.5 h-16 bg-background/60 border-border focus-visible:ring-primary/40 text-xs"
               />
@@ -905,14 +1010,20 @@ export function AddDailyExerciseDialog({
                 className="text-xs text-muted-foreground hover:text-destructive mr-auto"
                 onClick={() => {
                   resetForm();
-                  notify.info("Borrador limpiado", "Se han restablecido los campos del ejercicio");
+                  notify.info(
+                    pick("Borrador limpiado", "Draft cleared"),
+                    pick(
+                      "Se han restablecido los campos del ejercicio",
+                      "Exercise fields have been reset",
+                    ),
+                  );
                 }}
               >
-                Limpiar campos
+                {pick("Limpiar campos", "Clear fields")}
               </Button>
             )}
             <Button variant="ghost" onClick={handleClose} disabled={saving}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={handleSave}
@@ -921,11 +1032,12 @@ export function AddDailyExerciseDialog({
             >
               {saving ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Guardando...
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t("common.saving")}
                 </>
               ) : (
                 <>
-                  <Save className="h-4 w-4 mr-1.5" /> Guardar ejercicio
+                  <Save className="h-4 w-4 mr-1.5" />{" "}
+                  {pick("Guardar ejercicio", "Save exercise")}
                 </>
               )}
             </Button>
@@ -944,15 +1056,20 @@ export function AddDailyExerciseDialog({
           <DialogHeader>
             <DialogTitle className="font-display text-xl flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary-glow" />
-              Crear nuevo ejercicio
+              {pick("Crear nuevo ejercicio", "Create new exercise")}
             </DialogTitle>
-            <DialogDescription>Crea un ejercicio personalizado para tus rutinas.</DialogDescription>
+            <DialogDescription>
+              {pick(
+                "Crea un ejercicio personalizado para tus rutinas.",
+                "Create a custom exercise for your routines.",
+              )}
+            </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div>
               <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                Grupo Muscular
+                {pick("Grupo Muscular", "Muscle Group")}
               </Label>
               <Select
                 value={newExerciseForm.muscleGroupId ? String(newExerciseForm.muscleGroupId) : ""}
@@ -961,7 +1078,9 @@ export function AddDailyExerciseDialog({
                 }
               >
                 <SelectTrigger className="mt-1.5 bg-input/60">
-                  <SelectValue placeholder="Selecciona grupo muscular" />
+                  <SelectValue
+                    placeholder={pick("Selecciona grupo muscular", "Select muscle group")}
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {muscleGroups.map((g) => (
@@ -975,33 +1094,36 @@ export function AddDailyExerciseDialog({
 
             <div>
               <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                Nombre del ejercicio
+                {pick("Nombre del ejercicio", "Exercise name")}
               </Label>
               <Input
                 value={newExerciseForm.name}
                 onChange={(e) => setNewExerciseForm((prev) => ({ ...prev, name: e.target.value }))}
-                placeholder="Ej. Press banca con mancuernas"
+                placeholder={t("exercises.fieldNamePlaceholder")}
                 className="mt-1.5 bg-background/60"
               />
             </div>
 
             <div>
               <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                Descripción
+                {pick("Descripción", "Description")}
               </Label>
               <Textarea
                 value={newExerciseForm.description}
                 onChange={(e) =>
                   setNewExerciseForm((prev) => ({ ...prev, description: e.target.value }))
                 }
-                placeholder="Detalles sobre ejecución, agarre..."
+                placeholder={pick(
+                  "Detalles sobre ejecución, agarre…",
+                  "Execution, grip, or technique details…",
+                )}
                 className="mt-1.5 bg-background/60 text-xs h-16"
               />
             </div>
 
             <div>
               <Label className="text-[11px] uppercase tracking-widest text-muted-foreground mb-1 block">
-                Video demostrativo
+                {t("exercises.fieldVideo")}
               </Label>
               <ExerciseVideoSelector
                 videoMode={newExerciseVideoMode}
@@ -1024,7 +1146,7 @@ export function AddDailyExerciseDialog({
               onClick={() => setShowNewExerciseDialog(false)}
               disabled={savingNewExercise}
             >
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={handleSaveNewExercise}
@@ -1033,10 +1155,10 @@ export function AddDailyExerciseDialog({
             >
               {savingNewExercise ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Guardando...
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t("common.saving")}
                 </>
               ) : (
-                "Crear ejercicio"
+                t("exercises.createExerciseBtn")
               )}
             </Button>
           </DialogFooter>

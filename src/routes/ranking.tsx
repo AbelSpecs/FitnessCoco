@@ -26,15 +26,18 @@ import { StorageImage } from "@/components/StorageImage";
 import { StreakLeaderboardItemDto } from "@/dtos/streakDto";
 import { useAuthStore } from "@/store/authStore";
 import { isUserIndependent } from "@/utils/exerciseFilter";
+import { pickLocale, useTranslation, type AppLocale } from "@/i18n";
 
 export const Route = createFileRoute("/ranking")({
   head: () => ({
     meta: [
-      { title: "Ranking PyrosFit — Tabla de líderes" },
+      { title: pickLocale("Ranking PyrosFit — Tabla de líderes", "PyrosFit Ranking — Leaderboard") },
       {
         name: "description",
-        content:
+        content: pickLocale(
           "Ranking de alumnos PyrosFit: compite en tu equipo con tu coach o en la clasificación global por racha y puntos de consistencia.",
+          "PyrosFit athlete leaderboard: compete with your coach's team or climb the global streak and consistency rankings.",
+        ),
       },
     ],
   }),
@@ -122,15 +125,16 @@ type Athlete = {
 };
 
 const FIRE_TIERS = [
-  { min: 30, title: "Fuego de los Titanes" },
-  { min: 14, title: "Furia del Fénix" },
-  { min: 7, title: "Forja de Hefesto" },
-  { min: 3, title: "Llama Olímpica" },
-  { min: 0, title: "Chispa de Esparta" },
+  { min: 30, titleEs: "Fuego de los Titanes", titleEn: "Fire of the Titans" },
+  { min: 14, titleEs: "Furia del Fénix", titleEn: "Fury of the Phoenix" },
+  { min: 7, titleEs: "Forja de Hefesto", titleEn: "Forge of Hephaestus" },
+  { min: 3, titleEs: "Llama Olímpica", titleEn: "Olympic Flame" },
+  { min: 0, titleEs: "Chispa de Esparta", titleEn: "Spark of Sparta" },
 ];
 
-function getTitleForStreak(streak: number): string {
-  return FIRE_TIERS.find((t) => streak >= t.min)?.title || "Chispa de Esparta";
+function getTitleForStreak(streak: number, locale: AppLocale): string {
+  const tier = FIRE_TIERS.find((t) => streak >= t.min) ?? FIRE_TIERS[FIRE_TIERS.length - 1];
+  return locale === "en" ? tier.titleEn : tier.titleEs;
 }
 
 function mapLeaderboardToAthletes(
@@ -138,9 +142,11 @@ function mapLeaderboardToAthletes(
   currentStudentId: number,
   coachLabel: string = "PyrosFit",
   userIdMap: Record<number, number> = {},
+  locale: AppLocale = "es",
 ): Athlete[] {
   return items.map((item) => {
-    const studentName = item.studentName || `Alumno #${item.studentId}`;
+    const studentName =
+      item.studentName || pickLocale(`Alumno #${item.studentId}`, `Athlete #${item.studentId}`, locale);
     const nameParts = studentName.trim().split(/\s+/);
     const initials =
       nameParts.length >= 2
@@ -150,7 +156,7 @@ function mapLeaderboardToAthletes(
     const streak = item.currentStreak ?? 0;
     const longestStreak = item.longestStreak ?? 0;
     const points = streak * 100 + longestStreak * 25 + (item.freezeShieldsAvailable ?? 0) * 10;
-    const title = getTitleForStreak(streak);
+    const title = getTitleForStreak(streak, locale);
     const resolvedUserId = (item as any).userId || userIdMap[item.studentId];
     const avatarUrl =
       (item as any).avatarUrl ||
@@ -178,16 +184,46 @@ function mapLeaderboardToAthletes(
 }
 
 type Metric = "streak" | "points" | "longestStreak";
-const METRICS: { key: Metric; label: string; icon: typeof Trophy; unit: string }[] = [
-  { key: "streak", label: "Racha actual", icon: Flame, unit: "días" },
-  { key: "points", label: "Puntos", icon: Sparkles, unit: "pts" },
-  { key: "longestStreak", label: "Récord histórico", icon: Medal, unit: "días" },
-];
+type PeriodKey = "week" | "month" | "season";
 
-const PERIODS = ["Semana", "Mes", "Temporada"] as const;
+function getMetrics(locale: AppLocale): { key: Metric; label: string; icon: typeof Trophy; unit: string }[] {
+  return [
+    {
+      key: "streak",
+      label: pickLocale("Racha actual", "Current streak", locale),
+      icon: Flame,
+      unit: pickLocale("días", "days", locale),
+    },
+    {
+      key: "points",
+      label: pickLocale("Puntos", "Points", locale),
+      icon: Sparkles,
+      unit: "pts",
+    },
+    {
+      key: "longestStreak",
+      label: pickLocale("Récord histórico", "All-time record", locale),
+      icon: Medal,
+      unit: pickLocale("días", "days", locale),
+    },
+  ];
+}
 
-function fmt(value: number, metric: Metric) {
-  if (metric === "points") return value.toLocaleString("es-ES");
+const PERIOD_KEYS: PeriodKey[] = ["week", "month", "season"];
+
+function getPeriodLabel(p: PeriodKey, locale: AppLocale): string {
+  switch (p) {
+    case "week":
+      return pickLocale("Semana", "Week", locale);
+    case "month":
+      return pickLocale("Mes", "Month", locale);
+    case "season":
+      return pickLocale("Temporada", "Season", locale);
+  }
+}
+
+function fmt(value: number, metric: Metric, locale: AppLocale) {
+  if (metric === "points") return value.toLocaleString(locale === "en" ? "en-US" : "es-ES");
   return value.toString();
 }
 
@@ -256,6 +292,8 @@ function DeltaBadge({ delta }: { delta: number }) {
 }
 
 function Podium({ top, metric }: { top: Athlete[]; metric: Metric }) {
+  const { locale } = useTranslation();
+  const metrics = getMetrics(locale);
   const order = [1, 0, 2]; // 2º, 1º, 3º
   const heights = ["h-20", "h-28", "h-16"];
   const meta = [
@@ -291,7 +329,7 @@ function Podium({ top, metric }: { top: Athlete[]; metric: Metric }) {
               {a.name.split(" ")[0]}
             </p>
             <p className="text-[11px] text-muted-foreground">
-              {fmt(a[metric], metric)} {METRICS.find((m) => m.key === metric)!.unit}
+              {fmt(a[metric], metric, locale)} {metrics.find((m) => m.key === metric)!.unit}
             </p>
             <div
               className={cn(
@@ -322,6 +360,8 @@ function RankRow({
   metric: Metric;
   max: number;
 }) {
+  const { pick, locale } = useTranslation();
+  const metrics = getMetrics(locale);
   const pct = max > 0 ? Math.round((athlete[metric] / max) * 100) : 0;
   return (
     <div
@@ -347,7 +387,9 @@ function RankRow({
         <div className="flex items-center gap-2 min-w-0">
           <p className="text-sm font-medium truncate">{athlete.name}</p>
           {athlete.me && (
-            <Badge className="h-4 px-1.5 text-[10px] uppercase tracking-wider">Tú</Badge>
+            <Badge className="h-4 px-1.5 text-[10px] uppercase tracking-wider">
+              {pick("Tú", "You")}
+            </Badge>
           )}
         </div>
         <p className="text-[11px] text-muted-foreground truncate">
@@ -356,9 +398,9 @@ function RankRow({
       </div>
       <div className="relative text-right">
         <p className="text-sm font-semibold tabular-nums">
-          {fmt(athlete[metric], metric)}
+          {fmt(athlete[metric], metric, locale)}
           <span className="ml-1 text-[10px] text-muted-foreground">
-            {METRICS.find((m) => m.key === metric)!.unit}
+            {metrics.find((m) => m.key === metric)!.unit}
           </span>
         </p>
         <DeltaBadge delta={athlete.delta} />
@@ -371,10 +413,12 @@ function RankingPage() {
   const { globalLeaderboard, coachLeaderboard, currentStudentId, userIdMap } =
     Route.useLoaderData();
   const { user } = useAuthStore();
+  const { pick, locale } = useTranslation();
+  const metrics = useMemo(() => getMetrics(locale), [locale]);
   const isIndependent = isUserIndependent(user);
   const [scope, setScope] = useState<"coach" | "global">(isIndependent ? "global" : "coach");
   const [metric, setMetric] = useState<Metric>("streak");
-  const [period, setPeriod] = useState<(typeof PERIODS)[number]>("Mes");
+  const [period, setPeriod] = useState<PeriodKey>("month");
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -386,14 +430,15 @@ function RankingPage() {
   const athletesData = useMemo(() => {
     const activeScope = isIndependent ? "global" : scope;
     const rawList = activeScope === "coach" ? coachLeaderboard : globalLeaderboard;
-    const coachLabel = activeScope === "coach" ? "Tu Equipo" : "Global";
+    const coachLabel =
+      activeScope === "coach" ? pick("Tu Equipo", "Your Team") : "Global";
 
     if (!rawList || rawList.length === 0) {
       return [];
     }
 
-    return mapLeaderboardToAthletes(rawList, currentStudentId, coachLabel, userIdMap);
-  }, [scope, isIndependent, coachLeaderboard, globalLeaderboard, currentStudentId, userIdMap]);
+    return mapLeaderboardToAthletes(rawList, currentStudentId, coachLabel, userIdMap, locale);
+  }, [scope, isIndependent, coachLeaderboard, globalLeaderboard, currentStudentId, userIdMap, locale, pick]);
 
   const ranked = useMemo(() => {
     return [...athletesData].sort((a, b) => b[metric] - a[metric]);
@@ -413,20 +458,26 @@ function RankingPage() {
   return (
     <AppShell>
       <div className="space-y-5 max-w-3xl mx-auto">
-        {/* Header */}
         <header className="space-y-1">
           <div className="flex items-center gap-2">
             <Trophy className="h-5 w-5 text-primary drop-shadow-[0_0_10px_currentColor]" />
-            <h1 className="font-display text-3xl tracking-wider">PODIO & RANKING</h1>
+            <h1 className="font-display text-3xl tracking-wider">
+              {pick("PODIO & RANKING", "PODIUM & RANKING")}
+            </h1>
           </div>
           <p className="text-sm text-muted-foreground">
             {isIndependent
-              ? "Escala posiciones en la clasificación global de atletas PyrosFit."
-              : "Compite con tu equipo y escala en la clasificación global de PyrosFit."}
+              ? pick(
+                  "Escala posiciones en la clasificación global de atletas PyrosFit.",
+                  "Climb the global PyrosFit athletes leaderboard.",
+                )
+              : pick(
+                  "Compite con tu equipo y escala en la clasificación global de PyrosFit.",
+                  "Compete with your team and climb the global PyrosFit leaderboard.",
+                )}
           </p>
         </header>
 
-        {/* Scope switch */}
         <div
           className={cn(
             "grid gap-2 p-1 rounded-xl bg-gradient-card border border-border",
@@ -445,7 +496,7 @@ function RankingPage() {
               )}
             >
               <Users className="h-4 w-4" />
-              <span className="truncate">Tu Coach / Equipo</span>
+              <span className="truncate">{pick("Tu Coach / Equipo", "Your Coach / Team")}</span>
             </button>
           )}
           <button
@@ -463,9 +514,8 @@ function RankingPage() {
           </button>
         </div>
 
-        {/* Metric + period */}
         <div className="flex flex-wrap items-center gap-2">
-          {METRICS.map(({ key, label, icon: Icon }) => (
+          {metrics.map(({ key, label, icon: Icon }) => (
             <button
               key={key}
               type="button"
@@ -482,7 +532,7 @@ function RankingPage() {
             </button>
           ))}
           <div className="ml-auto flex items-center gap-1 rounded-full border border-border p-0.5">
-            {PERIODS.map((p) => (
+            {PERIOD_KEYS.map((p) => (
               <button
                 key={p}
                 type="button"
@@ -494,33 +544,31 @@ function RankingPage() {
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                {p}
+                {getPeriodLabel(p, locale)}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Podium */}
         {ranked.length >= 3 && (
           <Card className="p-4 sm:p-6 bg-gradient-card border-border">
             <div className="flex items-center gap-2 mb-4">
               <Medal className="h-4 w-4 text-primary" />
               <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                Podio · {period}
+                {pick("Podio", "Podium")} · {getPeriodLabel(period, locale)}
               </p>
             </div>
             <Podium top={ranked.slice(0, 3)} metric={metric} />
           </Card>
         )}
 
-        {/* My position */}
         {me && (
           <Card className="p-4 bg-gradient-card border-primary/40">
             <div className="flex items-center gap-3">
               <div className="text-center">
                 <p className="font-display text-3xl text-primary leading-none">#{myIndex + 1}</p>
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  tu puesto
+                  {pick("tu puesto", "your rank")}
                 </p>
               </div>
               <div className="flex-1 min-w-0">
@@ -532,8 +580,14 @@ function RankingPage() {
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {aboveMe
-                    ? `${fmt(gap, metric)} ${METRICS.find((m) => m.key === metric)!.unit} para alcanzar a ${aboveMe.name.split(" ")[0]}`
-                    : "¡Estás en la cima! Defiende tu puesto."}
+                    ? pick(
+                        `${fmt(gap, metric, locale)} ${metrics.find((m) => m.key === metric)!.unit} para alcanzar a ${aboveMe.name.split(" ")[0]}`,
+                        `${fmt(gap, metric, locale)} ${metrics.find((m) => m.key === metric)!.unit} to catch ${aboveMe.name.split(" ")[0]}`,
+                      )
+                    : pick(
+                        "¡Estás en la cima! Defiende tu puesto.",
+                        "You're at the top! Defend your spot.",
+                      )}
                 </p>
                 <div className="mt-2 h-1.5 rounded-full bg-muted overflow-hidden">
                   <div
@@ -549,18 +603,16 @@ function RankingPage() {
           </Card>
         )}
 
-        {/* Search */}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar alumno…"
+            placeholder={pick("Buscar alumno…", "Search athlete…")}
             className="pl-9"
           />
         </div>
 
-        {/* List */}
         <div className="space-y-2">
           {filtered.map((a) => (
             <RankRow
@@ -574,7 +626,10 @@ function RankingPage() {
           {filtered.length === 0 && (
             <Card className="p-8 text-center bg-gradient-card border-border">
               <p className="text-sm text-muted-foreground">
-                No se encontraron alumnos en esta clasificación.
+                {pick(
+                  "No se encontraron alumnos en esta clasificación.",
+                  "No athletes found in this leaderboard.",
+                )}
               </p>
             </Card>
           )}

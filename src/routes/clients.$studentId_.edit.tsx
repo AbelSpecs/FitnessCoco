@@ -10,14 +10,21 @@ import { ArrowLeft, Save, UserCog, Flame, Trophy, Shield, FileText } from "lucid
 import { notify } from "@/components/NotificationCenter";
 import { getStudent } from "@/services/student.service";
 import { adjustStudentStreak, getStudentStreak } from "@/services/streak.service";
-import { Goal, goalLabels } from "@/types/goals";
+import { getGoalLabel } from "@/types/goals";
 import { StudentStreakDto } from "@/dtos/streakDto";
+import { pickLocale, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/clients/$studentId_/edit")({
   head: () => ({
     meta: [
-      { title: "Editar Alumno — PYROSFIT" },
-      { name: "description", content: "Edición y ajuste de métricas del alumno." },
+      { title: pickLocale("Editar Alumno — PYROSFIT", "Edit Client — PYROSFIT") },
+      {
+        name: "description",
+        content: pickLocale(
+          "Edición y ajuste de métricas del alumno.",
+          "Edit and adjust client metrics.",
+        ),
+      },
     ],
   }),
   beforeLoad: ({ location }) => {
@@ -74,20 +81,21 @@ type ClientMetrics = {
 function ClientEditPanelPage() {
   const { studentId, studentData, studentStreakData } = Route.useLoaderData();
   const navigate = useNavigate();
+  const { t, pick, locale } = useTranslation();
 
   const clientName = useMemo(() => {
     if (studentData?.user?.firstName) {
       return `${studentData.user.firstName} ${studentData.user.lastName || ""}`.trim();
     }
-    return studentStreakData?.studentName || `Alumno #${studentId}`;
-  }, [studentData, studentStreakData, studentId]);
+    return studentStreakData?.studentName || pick(`Alumno #${studentId}`, `Client #${studentId}`);
+  }, [studentData, studentStreakData, studentId, pick]);
 
   const clientGoal = useMemo(() => {
-    if (studentData?.fitnessGoal && goalLabels[studentData.fitnessGoal as Goal]) {
-      return goalLabels[studentData.fitnessGoal as Goal];
+    if (studentData?.fitnessGoal) {
+      return getGoalLabel(studentData.fitnessGoal, locale);
     }
-    return "Entrenamiento personalizado";
-  }, [studentData]);
+    return pick("Entrenamiento personalizado", "Personalized training");
+  }, [studentData, locale, pick]);
 
   const [metrics, setMetrics] = useState<ClientMetrics>(() => ({
     currentStreak: studentStreakData?.currentStreak ?? 0,
@@ -115,7 +123,13 @@ function ClientEditPanelPage() {
 
   const handleSave = async () => {
     if (!metrics.reason.trim()) {
-      notify.warning("Razón requerida", "Debes ingresar el motivo o justificación del ajuste.");
+      notify.warning(
+        pick("Razón requerida", "Reason required"),
+        pick(
+          "Debes ingresar el motivo o justificación del ajuste.",
+          "Please enter a reason or justification for this adjustment.",
+        ),
+      );
       return;
     }
 
@@ -128,13 +142,19 @@ function ClientEditPanelPage() {
         reason: metrics.reason.trim(),
       });
 
-      notify.success("Cliente actualizado", `Se guardaron los cambios de ${clientName}`);
+      notify.success(
+        pick("Cliente actualizado", "Client updated"),
+        pick(`Se guardaron los cambios de ${clientName}`, `Saved changes for ${clientName}`),
+      );
       navigate({ to: "/clients/$studentId", params: { studentId: studentId.toString() } });
     } catch (error) {
       console.error("Error al guardar ajuste de racha:", error);
       notify.error(
-        "Error al guardar",
-        "No se pudo guardar el ajuste de racha del alumno. Intenta nuevamente.",
+        pick("Error al guardar", "Error saving"),
+        pick(
+          "No se pudo guardar el ajuste de racha del alumno. Intenta nuevamente.",
+          "Could not save client streak adjustment. Please try again.",
+        ),
       );
     } finally {
       setSaving(false);
@@ -151,10 +171,9 @@ function ClientEditPanelPage() {
           params={{ studentId: studentId.toString() }}
           className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
         >
-          <ArrowLeft className="h-4 w-4" /> Volver a rutinas
+          <ArrowLeft className="h-4 w-4" /> {pick("Volver a rutinas", "Back to routines")}
         </Link>
 
-        {/* Header */}
         <div className="flex items-start justify-between gap-4 flex-wrap mb-8">
           <div className="flex items-center gap-4">
             <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-2xl bg-gradient-primary flex items-center justify-center font-display text-2xl text-primary-foreground shrink-0 shadow-glow">
@@ -162,14 +181,14 @@ function ClientEditPanelPage() {
             </div>
             <div>
               <p className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-primary-glow mb-1">
-                Panel de edición
+                {pick("Panel de edición", "Edit panel")}
               </p>
               <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl leading-tight">
                 {clientName}
               </h1>
               <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                 <Badge variant="secondary" className="uppercase text-[10px] tracking-widest">
-                  Plan Activo
+                  {pick("Plan Activo", "Active Plan")}
                 </Badge>
                 <span className="text-xs sm:text-sm text-muted-foreground">{clientGoal}</span>
               </div>
@@ -182,16 +201,20 @@ function ClientEditPanelPage() {
           </div>
         </div>
 
-        {/* Metrics form */}
         <Card className="bg-gradient-card border-border shadow-elevated p-5 sm:p-7">
           <div className="flex items-center gap-2 mb-6">
             <div className="h-9 w-9 rounded-lg bg-primary/10 border border-primary/30 flex items-center justify-center">
               <UserCog className="h-4 w-4 text-primary-glow" />
             </div>
             <div>
-              <h2 className="font-display text-xl sm:text-2xl leading-none">Métricas del alumno</h2>
+              <h2 className="font-display text-xl sm:text-2xl leading-none">
+                {pick("Métricas del alumno", "Client metrics")}
+              </h2>
               <p className="text-xs text-muted-foreground mt-1">
-                Ajusta rachas y escudos para gamificación.
+                {pick(
+                  "Ajusta rachas y escudos para gamificación.",
+                  "Adjust streaks and shields for gamification.",
+                )}
               </p>
             </div>
           </div>
@@ -200,7 +223,7 @@ function ClientEditPanelPage() {
             <div className="rounded-xl border border-border bg-background/40 p-4">
               <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
                 <Flame className="h-3.5 w-3.5 text-primary-glow" />
-                Racha actual
+                {pick("Racha actual", "Current streak")}
               </Label>
               <Input
                 type="number"
@@ -211,13 +234,15 @@ function ClientEditPanelPage() {
                 }
                 className="mt-2.5 bg-background/60 border-border focus-visible:ring-primary/40 text-lg font-display"
               />
-              <p className="text-[10px] text-muted-foreground mt-1.5">Días consecutivos activos</p>
+              <p className="text-[10px] text-muted-foreground mt-1.5">
+                {pick("Días consecutivos activos", "Consecutive active days")}
+              </p>
             </div>
 
             <div className="rounded-xl border border-border bg-background/40 p-4">
               <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
                 <Trophy className="h-3.5 w-3.5 text-primary-glow" />
-                Racha máxima
+                {pick("Racha máxima", "Best streak")}
               </Label>
               <Input
                 type="number"
@@ -228,13 +253,15 @@ function ClientEditPanelPage() {
                 }
                 className="mt-2.5 bg-background/60 border-border focus-visible:ring-primary/40 text-lg font-display"
               />
-              <p className="text-[10px] text-muted-foreground mt-1.5">Mejor racha histórica</p>
+              <p className="text-[10px] text-muted-foreground mt-1.5">
+                {pick("Mejor racha histórica", "All-time best streak")}
+              </p>
             </div>
 
             <div className="rounded-xl border border-border bg-background/40 p-4">
               <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
                 <Shield className="h-3.5 w-3.5 text-primary-glow" />
-                Escudos
+                {pick("Escudos", "Shields")}
               </Label>
               <Input
                 type="number"
@@ -244,7 +271,7 @@ function ClientEditPanelPage() {
                 className="mt-2.5 bg-background/60 border-border focus-visible:ring-primary/40 text-lg font-display"
               />
               <p className="text-[10px] text-muted-foreground mt-1.5">
-                Escudos de hielo disponibles
+                {pick("Escudos de hielo disponibles", "Available freeze shields")}
               </p>
             </div>
           </div>
@@ -252,17 +279,24 @@ function ClientEditPanelPage() {
           <div className="rounded-xl border border-border bg-background/40 p-4 mb-6">
             <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
               <FileText className="h-3.5 w-3.5 text-primary-glow" />
-              Razón de ajuste <span className="text-destructive font-bold">*</span>
+              {pick("Razón de ajuste", "Adjustment reason")}{" "}
+              <span className="text-destructive font-bold">*</span>
             </Label>
             <Textarea
               value={metrics.reason}
               onChange={(e) => update("reason", e.target.value)}
-              placeholder="Escribe el motivo o justificación del ajuste..."
+              placeholder={pick(
+                "Escribe el motivo o justificación del ajuste…",
+                "Write the reason or justification for this adjustment…",
+              )}
               rows={4}
               className="mt-2.5 bg-background/60 border-border focus-visible:ring-primary/40 resize-none"
             />
             <p className="text-[10px] text-muted-foreground mt-1.5">
-              Obligatorio. Quedará registrado en la auditoría de cambios del alumno.
+              {pick(
+                "Obligatorio. Quedará registrado en la auditoría de cambios del alumno.",
+                "Required. This will be recorded in the client's audit log.",
+              )}
             </p>
           </div>
 
@@ -270,9 +304,11 @@ function ClientEditPanelPage() {
             <Button
               variant="outline"
               className="border-border cursor-pointer"
-              onClick={() => navigate({ to: "/clients/$studentId", params: { studentId: studentId.toString() } })}
+              onClick={() =>
+                navigate({ to: "/clients/$studentId", params: { studentId: studentId.toString() } })
+              }
             >
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={handleSave}
@@ -282,45 +318,46 @@ function ClientEditPanelPage() {
               {saving ? (
                 <span className="flex items-center gap-2">
                   <span className="h-4 w-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                  Guardando...
+                  {t("common.saving")}
                 </span>
               ) : (
                 <>
-                  <Save className="h-4 w-4 mr-1" /> Guardar cambios
+                  <Save className="h-4 w-4 mr-1" /> {t("common.saveChanges")}
                 </>
               )}
             </Button>
           </div>
         </Card>
 
-        {/* Preview */}
         <Card className="mt-5 bg-gradient-card border-border p-5">
           <h3 className="font-display text-lg mb-4 flex items-center gap-2">
             <Flame className="h-4 w-4 text-primary-glow" />
-            Vista previa
+            {pick("Vista previa", "Preview")}
           </h3>
           <div className="grid grid-cols-3 gap-3">
             <div className="rounded-xl bg-background/40 border border-border p-3 text-center">
               <p className="font-display text-2xl text-primary">{metrics.currentStreak}</p>
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Racha actual
+                {pick("Racha actual", "Current streak")}
               </p>
             </div>
             <div className="rounded-xl bg-background/40 border border-border p-3 text-center">
               <p className="font-display text-2xl text-primary">{metrics.longestStreak}</p>
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Racha máxima
+                {pick("Racha máxima", "Best streak")}
               </p>
             </div>
             <div className="rounded-xl bg-background/40 border border-border p-3 text-center">
               <p className="font-display text-2xl text-primary">{metrics.shields}</p>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Escudos</p>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                {pick("Escudos", "Shields")}
+              </p>
             </div>
           </div>
           {metrics.reason && (
             <div className="mt-4 rounded-lg bg-background/40 border border-border p-3">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
-                Razón
+                {pick("Razón", "Reason")}
               </p>
               <p className="text-sm text-foreground leading-relaxed">{metrics.reason}</p>
             </div>

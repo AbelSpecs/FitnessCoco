@@ -1,11 +1,10 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Dumbbell,
   Lock,
   Eye,
   EyeOff,
@@ -21,6 +20,8 @@ import { resetPassword } from "@/services/auth.service";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
 import { notify } from "@/components/NotificationCenter";
 import { SpinnerOverlay } from "@/components/Spinner";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { translate, useTranslation } from "@/i18n";
 
 interface ResetPasswordSearch {
   userId?: string;
@@ -38,11 +39,8 @@ export const Route = createFileRoute("/reset-password")({
   },
   head: () => ({
     meta: [
-      { title: "Restablecer Contraseña — PyrosFit" },
-      {
-        name: "description",
-        content: "Establece una nueva contraseña segura para tu cuenta PyrosFit.",
-      },
+      { title: translate("auth.resetMetaTitle") },
+      { name: "description", content: translate("auth.resetMetaDesc") },
     ],
   }),
   component: ResetPasswordPage,
@@ -50,7 +48,7 @@ export const Route = createFileRoute("/reset-password")({
 
 function ResetPasswordPage() {
   const { userId, token, code } = Route.useSearch();
-  const navigate = useNavigate();
+  const { t, pick } = useTranslation();
 
   const activeToken = token || code || "";
 
@@ -62,7 +60,6 @@ function ResetPasswordPage() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  // Validation rules
   const hasMinLength = password.length >= 8;
   const hasNumber = /\d/.test(password);
   const hasUppercase = /[A-Z]/.test(password);
@@ -72,17 +69,29 @@ function ResetPasswordPage() {
     e.preventDefault();
 
     if (!activeToken) {
-      notify.error("Enlace incompleto", "El enlace no contiene el token de recuperación.");
+      notify.error(
+        pick("Enlace incompleto", "Incomplete link"),
+        pick(
+          "El enlace no contiene el token de recuperación.",
+          "The link does not contain the recovery token.",
+        ),
+      );
       return;
     }
 
     if (!hasMinLength) {
-      notify.error("Contraseña corta", "La contraseña debe contener al menos 8 caracteres.");
+      notify.error(pick("Contraseña corta", "Password too short"), t("auth.resetPasswordMin"));
       return;
     }
 
     if (password !== confirmPassword) {
-      notify.error("Las contraseñas no coinciden", "Verifica que ambas contraseñas sean idénticas.");
+      notify.error(
+        t("auth.resetPasswordMismatch"),
+        pick(
+          "Verifica que ambas contraseñas sean idénticas.",
+          "Make sure both passwords match.",
+        ),
+      );
       return;
     }
 
@@ -99,15 +108,15 @@ function ResetPasswordPage() {
       });
 
       setIsSuccess(true);
-      notify.success("¡Contraseña actualizada!", "Ya puedes iniciar sesión con tu nueva clave.");
+      notify.success(t("auth.resetSuccessTitle"), t("auth.resetSuccessDesc"));
     } catch (error: any) {
       console.error("Error al restablecer la contraseña:", error);
       const apiMessage =
         error.response?.data?.message ||
         error.response?.data?.title ||
-        "El enlace de recuperación ha expirado o no es válido. Por favor solicita uno nuevo.";
+        t("auth.resetError");
       setErrorMessage(apiMessage);
-      notify.error("Error", apiMessage);
+      notify.error(t("common.error"), apiMessage);
     } finally {
       setIsLoading(false);
     }
@@ -118,28 +127,32 @@ function ResetPasswordPage() {
       className="min-h-screen flex items-center justify-center bg-background px-4 py-8 relative overflow-hidden text-foreground"
       style={{ backgroundImage: "var(--gradient-mesh)", backgroundAttachment: "fixed" }}
     >
-      {/* Background glow orb */}
+      <div className="fixed top-4 right-4 z-20">
+        <LanguageSwitcher variant="pill" />
+      </div>
+
       <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-gradient-primary opacity-15 blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-md space-y-6 relative z-10">
-        {/* Brand Header */}
         <div className="flex flex-col items-center gap-3">
           <Link to="/" className="flex flex-col items-center gap-3 group">
-            <PyrosLogo variant="icon" size="xl" iconClassName="h-16 w-16 group-hover:scale-105 transition-transform" />
+            <PyrosLogo
+              variant="icon"
+              size="xl"
+              iconClassName="h-16 w-16 group-hover:scale-105 transition-transform"
+            />
             <div className="text-center">
               <h1 className="font-display text-4xl sm:text-5xl tracking-wider text-foreground">
                 PyrosFit
               </h1>
               <p className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-primary-glow font-medium mt-1">
-                Seguridad de tu Cuenta
+                {pick("Seguridad de tu Cuenta", "Account Security")}
               </p>
             </div>
           </Link>
         </div>
 
-        {/* Dynamic Card */}
         <Card className="rounded-2xl border border-border bg-card/85 backdrop-blur-md p-6 sm:p-8 shadow-elevated">
-          {/* SCENARIO 1: MISSING TOKEN IN URL */}
           {!activeToken ? (
             <div className="flex flex-col items-center text-center py-2 animate-in zoom-in-95 duration-400 space-y-4">
               <div className="h-20 w-20 rounded-2xl bg-destructive/10 border border-destructive/30 flex items-center justify-center shadow-[0_0_25px_rgba(239,68,68,0.2)]">
@@ -147,15 +160,18 @@ function ResetPasswordPage() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-destructive/15 border border-destructive/30 text-destructive text-xs font-medium">
-                <span>Enlace Inválido</span>
+                <span>{pick("Enlace Inválido", "Invalid Link")}</span>
               </div>
 
               <h2 className="font-display text-2xl sm:text-3xl text-foreground">
-                Token no encontrado
+                {pick("Token no encontrado", "Token not found")}
               </h2>
 
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                El enlace que has abierto no contiene los parámetros de seguridad requeridos para restablecer tu contraseña.
+                {pick(
+                  "El enlace que has abierto no contiene los parámetros de seguridad requeridos para restablecer tu contraseña.",
+                  "The link you opened does not contain the required security parameters to reset your password.",
+                )}
               </p>
 
               <div className="w-full space-y-2.5 pt-2">
@@ -165,7 +181,7 @@ function ResetPasswordPage() {
                     size="lg"
                     className="w-full shadow-glow font-medium cursor-pointer"
                   >
-                    Solicitar nuevo enlace
+                    {pick("Solicitar nuevo enlace", "Request a new link")}
                   </Button>
                 </Link>
 
@@ -175,20 +191,20 @@ function ResetPasswordPage() {
                     size="default"
                     className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs"
                   >
-                    Ir al Inicio de Sesión
+                    {t("auth.resetGoToLogin")}
                   </Button>
                 </Link>
               </div>
             </div>
           ) : !isSuccess ? (
-            /* SCENARIO 2: PASSWORD RESET FORM */
             <div className="space-y-6">
               <div className="text-center">
-                <h2 className="text-xl font-semibold text-foreground">
-                  Restablecer Contraseña
-                </h2>
+                <h2 className="text-xl font-semibold text-foreground">{t("auth.resetTitle")}</h2>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Ingresa tu nueva contraseña para recuperar el acceso a tu cuenta PyrosFit.
+                  {pick(
+                    "Ingresa tu nueva contraseña para recuperar el acceso a tu cuenta PyrosFit.",
+                    "Enter your new password to regain access to your PyrosFit account.",
+                  )}
                 </p>
               </div>
 
@@ -200,20 +216,19 @@ function ResetPasswordPage() {
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {/* New Password */}
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="password"
                     className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                   >
-                    Nueva Contraseña
+                    {t("auth.resetNewPasswordLabel")}
                   </Label>
                   <div className="relative">
                     <Input
                       id="password"
                       name="password"
                       type={showPassword ? "text" : "password"}
-                      placeholder="Mínimo 8 caracteres"
+                      placeholder={pick("Mínimo 8 caracteres", "At least 8 characters")}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       required
@@ -228,15 +243,10 @@ function ResetPasswordPage() {
                       className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors p-0.5 cursor-pointer"
                       tabIndex={-1}
                     >
-                      {showPassword ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
 
-                  {/* Requirements feedback */}
                   <div className="space-y-1 pt-1.5 px-0.5">
                     <div className="flex items-center gap-1.5 text-[11px]">
                       <div
@@ -248,8 +258,12 @@ function ResetPasswordPage() {
                       >
                         {hasMinLength ? <Check className="h-2.5 w-2.5" /> : "•"}
                       </div>
-                      <span className={hasMinLength ? "text-emerald-400 font-medium" : "text-muted-foreground"}>
-                        Mínimo 8 caracteres
+                      <span
+                        className={
+                          hasMinLength ? "text-emerald-400 font-medium" : "text-muted-foreground"
+                        }
+                      >
+                        {pick("Mínimo 8 caracteres", "At least 8 characters")}
                       </span>
                     </div>
 
@@ -263,25 +277,33 @@ function ResetPasswordPage() {
                       >
                         {hasNumber && hasUppercase ? <Check className="h-2.5 w-2.5" /> : "•"}
                       </div>
-                      <span className={hasNumber && hasUppercase ? "text-emerald-400 font-medium" : "text-muted-foreground"}>
-                        Incluye mayúsculas y números (recomendado)
+                      <span
+                        className={
+                          hasNumber && hasUppercase
+                            ? "text-emerald-400 font-medium"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {pick(
+                          "Incluye mayúsculas y números (recomendado)",
+                          "Includes uppercase letters and numbers (recommended)",
+                        )}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Confirm Password */}
                 <div className="space-y-1.5 pt-1">
                   <div className="flex items-center justify-between">
                     <Label
                       htmlFor="confirmPassword"
                       className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                     >
-                      Confirmar Contraseña
+                      {t("auth.resetConfirmPasswordLabel")}
                     </Label>
                     {passwordsMatch && (
                       <span className="text-[11px] text-emerald-400 font-medium flex items-center gap-1">
-                        <Check className="h-3 w-3" /> Coinciden
+                        <Check className="h-3 w-3" /> {pick("Coinciden", "Match")}
                       </span>
                     )}
                   </div>
@@ -290,7 +312,7 @@ function ResetPasswordPage() {
                       id="confirmPassword"
                       name="confirmPassword"
                       type={showConfirmPassword ? "text" : "password"}
-                      placeholder="Repite la contraseña"
+                      placeholder={pick("Repite la contraseña", "Repeat password")}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
@@ -327,12 +349,12 @@ function ResetPasswordPage() {
                   {isLoading ? (
                     <>
                       <RefreshCw className="h-4 w-4 animate-spin" />
-                      <span>Actualizando contraseña...</span>
+                      <span>{t("auth.resetSubmitting")}</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="h-4 w-4" />
-                      <span>Restablecer Contraseña</span>
+                      <span>{t("auth.resetSubmit")}</span>
                     </>
                   )}
                 </Button>
@@ -343,13 +365,14 @@ function ResetPasswordPage() {
                   to="/login"
                   className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors font-medium"
                 >
-                  <span>¿Recordaste tu clave?</span>
-                  <span className="text-primary hover:underline font-semibold">Iniciar Sesión</span>
+                  <span>{pick("¿Recordaste tu clave?", "Remembered your password?")}</span>
+                  <span className="text-primary hover:underline font-semibold">
+                    {t("auth.loginTitle")}
+                  </span>
                 </Link>
               </div>
             </div>
           ) : (
-            /* SCENARIO 3: SUCCESS STATE */
             <div className="flex flex-col items-center text-center py-2 animate-in zoom-in-95 duration-400 space-y-4">
               <div className="relative">
                 <div className="h-20 w-20 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center shadow-[0_0_25px_rgba(16,185,129,0.25)]">
@@ -359,15 +382,15 @@ function ResetPasswordPage() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium">
-                <span>Cambio Confirmado</span>
+                <span>{pick("Cambio Confirmado", "Change Confirmed")}</span>
               </div>
 
               <h2 className="font-display text-2xl sm:text-3xl text-foreground">
-                ¡Contraseña actualizada!
+                {t("auth.resetSuccessTitle")}
               </h2>
 
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-sm">
-                La contraseña de tu cuenta PyrosFit ha sido cambiada exitosamente. Ya puedes iniciar sesión con tu nueva clave de acceso.
+                {t("auth.resetSuccessDesc")}
               </p>
 
               <div className="w-full pt-2">
@@ -376,7 +399,7 @@ function ResetPasswordPage() {
                     size="lg"
                     className="w-full bg-gradient-primary hover:opacity-90 shadow-glow font-medium text-sm sm:text-base py-5 cursor-pointer flex items-center justify-center gap-2"
                   >
-                    <span>Iniciar Sesión</span>
+                    <span>{t("auth.loginTitle")}</span>
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
@@ -385,13 +408,13 @@ function ResetPasswordPage() {
           )}
         </Card>
 
-        {/* Footer info */}
         <p className="text-center text-[11px] text-muted-foreground/70">
-          © {new Date().getFullYear()} PyrosFit. Todos los derechos reservados.
+          © {new Date().getFullYear()} PyrosFit.{" "}
+          {pick("Todos los derechos reservados.", "All rights reserved.")}
         </p>
       </div>
 
-      {isLoading && <SpinnerOverlay label="Actualizando contraseña..." />}
+      {isLoading && <SpinnerOverlay label={t("auth.resetSubmitting")} />}
     </div>
   );
 }

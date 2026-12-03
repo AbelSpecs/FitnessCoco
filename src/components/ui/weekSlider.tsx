@@ -9,12 +9,10 @@ import {
   differenceInCalendarWeeks,
   startOfMonth,
 } from "date-fns";
-import { es } from "date-fns/locale";
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
 import { getSixDaysLater } from "@/helpers/generics";
 import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 interface WeekSliderProps {
   value?: Date;
   onChange?: (date: Date) => void;
@@ -40,6 +38,7 @@ export function WeekSlider({
   weeksAfter = 8,
   className,
 }: WeekSliderProps) {
+  const { pick, dateLocale } = useTranslation();
   const today = useMemo(() => new Date(), []);
   const selected = value ?? today;
   const selectedWeekStart = useMemo(() => startOfWeek(selected, { weekStartsOn: 0 }), [selected]);
@@ -76,47 +75,14 @@ export function WeekSlider({
 
     onChange?.(targetDate);
   };
-  const monthLabel = format(selected, "LLLL yyyy", { locale: es });
+  const monthLabel = format(selected, "LLLL yyyy", { locale: dateLocale });
   const weekOfMonth = getWeekOfMonth(selected);
+  void monthLabel;
+  void weekOfMonth;
+  void days;
+  void scrollBy;
   return (
     <Card className={cn("bg-gradient-card border-border p-4 sm:p-5", className)}>
-      {/* <div className="flex items-center justify-between mb-3 gap-3 flex-wrap">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="h-9 w-9 rounded-lg bg-primary/10 border border-primary/30 flex items-center justify-center shrink-0">
-            <CalendarIcon className="h-4 w-4 text-primary-glow" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-[0.25em] text-primary-glow leading-tight">
-              {monthLabel}
-            </p>
-            <p className="text-xs text-muted-foreground truncate">
-              Semana {weekOfMonth} del mes · Semana {getWeek(selected, { weekStartsOn: 0 })} del año
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1 ml-auto">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-8 w-8 border-border/60"
-            onClick={() => scrollBy(-200)}
-            aria-label="Semana anterior"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-8 w-8 border-border/60"
-            onClick={() => scrollBy(200)}
-            aria-label="Semana siguiente"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </Button>
-        </div>
-      </div> */}
       <div
         ref={scrollerRef}
         className="flex justify-center gap-2 overflow-x-auto pb-2 -mx-1 px-1 scroll-smooth snap-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -127,8 +93,8 @@ export function WeekSlider({
           const weekEnd = getSixDaysLater(weekStart);
           const sameMonth = weekStart.getMonth() === weekEnd.getMonth();
           const monthShort = sameMonth
-            ? format(weekStart, "LLL", { locale: es })
-            : `${format(weekStart, "LLL", { locale: es })}/${format(weekEnd, "LLL", { locale: es })}`;
+            ? format(weekStart, "LLL", { locale: dateLocale })
+            : `${format(weekStart, "LLL", { locale: dateLocale })}/${format(weekEnd, "LLL", { locale: dateLocale })}`;
           const wom = getWeekOfMonth(weekStart);
           return (
             <button
@@ -136,20 +102,21 @@ export function WeekSlider({
               ref={isSelected ? selectedBadgeRef : undefined}
               type="button"
               onClick={() => selectWeek(weekStart)}
-              // disabled
               className={cn(
                 "snap-center shrink-0 flex flex-col items-center justify-center rounded-full h-16 w-16 border transition-all",
                 "text-[10px] font-medium",
                 isSelected
                   ? "bg-gradient-primary border-primary text-primary-foreground shadow-glow scale-105"
-                  : "bg-background/40 border-border/60 text-muted-foreground hover:border-primary/60 hover:text-foreground", //hover:border-primary/60 hover:text-foreground
+                  : "bg-background/40 border-border/60 text-muted-foreground hover:border-primary/60 hover:text-foreground",
                 !isSelected && isCurrent && "border-primary/60 text-primary-glow",
               )}
               aria-pressed={isSelected}
-              aria-label={`Semana ${wom} de ${monthShort}`}
+              aria-label={pick(`Semana ${wom} de ${monthShort}`, `Week ${wom} of ${monthShort}`)}
             >
               <span className="uppercase tracking-wider leading-none">{monthShort}</span>
-              <span className="text-base font-display leading-tight mt-0.5">S{wom}</span>
+              <span className="text-base font-display leading-tight mt-0.5">
+                {pick(`S${wom}`, `W${wom}`)}
+              </span>
               <span className="leading-none opacity-70">
                 {format(weekStart, "d")}–{format(weekEnd, "d")}
               </span>
@@ -157,33 +124,6 @@ export function WeekSlider({
           );
         })}
       </div>
-      {/* <div className="mt-3 grid grid-cols-7 gap-1.5 sm:gap-2">
-        {days.map((day, i) => {
-          const isSelected = isSameDay(day, selected);
-          const isToday = isSameDay(day, today);
-          return (
-            <button
-              key={day.toISOString()}
-              type="button"
-              onClick={() => onChange?.(day)}
-              className={cn(
-                "flex flex-col items-center justify-center rounded-xl py-2 border transition-all",
-                isSelected
-                  ? "bg-primary/15 border-primary text-foreground shadow-glow"
-                  : "bg-background/30 border-border/50 text-muted-foreground hover:border-primary/40 hover:text-foreground",
-                !isSelected && isToday && "border-primary/50 text-primary-glow",
-              )}
-              aria-pressed={isSelected}
-            >
-              <span className="text-[10px] uppercase tracking-widest">{DAY_LABELS[i]}</span>
-              <span className="font-display text-lg leading-tight">{format(day, "d")}</span>
-              <span className="text-[9px] uppercase opacity-70">
-                {format(day, "LLL", { locale: es })}
-              </span>
-            </button>
-          );
-        })}
-      </div> */}
     </Card>
   );
 }

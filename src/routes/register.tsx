@@ -9,12 +9,13 @@ import { createCoach } from "@/services/coach.service";
 import { SpinnerOverlay } from "@/components/Spinner";
 import { CountryDto } from "@/dtos/countryDto";
 import { RegistrationForm } from "@/components/forms/RegistrationForm";
+import { translate, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/register")({
   head: () => ({
     meta: [
-      { title: "Crear Cuenta — PYROSFIT" },
-      { name: "description", content: "Crea tu cuenta en PYROSFIT" },
+      { title: translate("auth.registerMetaTitle") },
+      { name: "description", content: translate("auth.registerMetaDesc") },
     ],
   }),
   loader: async () => {
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/register")({
         return { id: c.id, code: c.phoneCode };
       });
 
-      return { countries, phoneCodes: phoneCodes };
+      return { countries, phoneCodes };
     } catch (error) {
       console.error("Error al obtener los países:", error);
       throw error;
@@ -36,6 +37,7 @@ export const Route = createFileRoute("/register")({
 
 function RegisterPage() {
   const { countries, phoneCodes } = Route.useLoaderData();
+  const { t, pick } = useTranslation();
 
   const handleRegisterCoach = async (formData: RegisterCredentials) => {
     try {
@@ -43,7 +45,12 @@ function RegisterPage() {
       const userId = Number(data?.id || data?.userId);
 
       if (!userId || isNaN(userId)) {
-        throw new Error("No se pudo obtener el identificador del usuario registrado.");
+        throw new Error(
+          pick(
+            "No se pudo obtener el identificador del usuario registrado.",
+            "Could not retrieve the registered user identifier.",
+          ),
+        );
       }
 
       const coachToCreate: Coach = {
@@ -53,10 +60,13 @@ function RegisterPage() {
       };
 
       await createCoach(coachToCreate);
-      notify.created("Coach registrado!");
+      notify.created(pick("¡Coach registrado!", "Coach registered!"));
     } catch (error) {
       console.error("Error al registrar. Intenta nuevamente.", error);
-      notify.error("Error", `Error al registrar. Intenta nuevamente.`);
+      notify.error(
+        t("common.error"),
+        pick("Error al registrar. Intenta nuevamente.", "Registration failed. Please try again."),
+      );
       throw error;
     }
   };
@@ -66,13 +76,14 @@ function RegisterPage() {
       type="coach"
       countries={countries}
       phoneCodes={phoneCodes}
-      title="Crear Cuenta"
-      subtitle=""
-      successTitle="¡Revisa tu email!"
+      title={t("auth.registerTitle")}
+      subtitle={t("auth.registerCoachSubtitle")}
+      successTitle={pick("¡Revisa tu email!", "Check your email!")}
       successMessage={(form) => (
         <>
-          Hemos enviado un enlace de confirmación a{" "}
-          <span className="text-foreground font-medium">{form.email}</span>. Confirma para empezar.
+          {pick("Hemos enviado un enlace de confirmación a ", "We sent a confirmation link to ")}
+          <span className="text-foreground font-medium">{form.email}</span>
+          {pick(". Confirma para empezar.", ". Confirm it to get started.")}
         </>
       )}
       onSubmit={handleRegisterCoach}

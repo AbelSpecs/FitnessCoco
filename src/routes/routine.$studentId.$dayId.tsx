@@ -48,12 +48,13 @@ import { AddDailyExerciseDialog } from "@/components/exercises/AddDailyExerciseD
 import { formatRestTimeDisplay, parseRestTimeToSeconds } from "@/utils/timeFormat";
 import { formatWeightWithEquivalent } from "@/utils/weightFormat";
 import { WeightInput } from "@/components/exercises/WeightInput";
+import { pickLocale, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/routine/$studentId/$dayId")({
   head: () => ({
     meta: [
-      { title: "Rutina del dia — PYROSFIT" },
-      { name: "description", content: "Tu entrenamiento del dia." },
+      { title: pickLocale("Rutina del día — PYROSFIT", "Daily Routine — PYROSFIT") },
+      { name: "description", content: pickLocale("Tu entrenamiento del día.", "Your daily workout.") },
     ],
   }),
   loader: async ({ params }) => {
@@ -116,7 +117,7 @@ export const Route = createFileRoute("/routine/$studentId/$dayId")({
   component: DayDetail,
   notFoundComponent: () => (
     <AppShell>
-      <p>Día no encontrado.</p>
+      <p>{pickLocale("Día no encontrado.", "Day not found.")}</p>
     </AppShell>
   ),
   beforeLoad: ({ location }) => {
@@ -156,6 +157,7 @@ function DayDetail() {
   const { dayId } = useParams({ from: "/routine/$studentId/$dayId" });
   const { dayExercises } = Route.useLoaderData();
   const { user } = useAuthStore();
+  const { pick } = useTranslation();
   const [exercisesList, setExercisesList] = useState<Exercise[]>(dayExercises || []);
   const [selectedVideoExercise, setSelectedVideoExercise] = useState<Exercise | null>(null);
   const [showAddExerciseModal, setShowAddExerciseModal] = useState<boolean>(false);
@@ -179,7 +181,10 @@ function DayDetail() {
 
   const handleTimerFinish = () => {
     setActiveTimer((prev) => (prev ? { ...prev, isRunning: false } : null));
-    notify.success("¡Descanso completado!", "Listo para continuar con tu siguiente serie 🔥");
+    notify.success(
+      pick("¡Descanso completado!", "Rest complete!"),
+      pick("Listo para continuar con tu siguiente serie 🔥", "Ready for your next set 🔥"),
+    );
   };
 
   const handleTimerRestart = () => {
@@ -199,26 +204,30 @@ function DayDetail() {
       return {
         id: 0,
         scheduledDate: dayId || "",
-        name: "Descanso",
-        short: "D",
+        name: pick("Descanso", "Rest"),
+        short: pick("D", "R"),
         estimated: "",
         rest: true,
-        muscleGroupName: "Descanso",
+        muscleGroupName: pick("Descanso", "Rest"),
         exercises: [],
       };
     }
 
+    const localizedDate = exercisesList[0].scheduledDate
+      ? determineDate(exercisesList[0].scheduledDate)
+      : null;
+
     return {
       id: 0,
       scheduledDate: dayId || "",
-      name: exercisesList[0].day,
-      short: exercisesList[0].short,
+      name: localizedDate?.day || exercisesList[0].day,
+      short: localizedDate?.short || exercisesList[0].short,
       estimated: "",
       rest: false,
       muscleGroupName: getMuscleGroupsTitle(exercisesList),
       exercises: exercisesList,
     };
-  }, [exercisesList, dayId]);
+  }, [exercisesList, dayId, pick]);
 
   const handleExerciseComplete = async (ex: Exercise, studentNotes?: string) => {
     const exercisetoUpdate: UpdateCompleteDailyStudentExerciseDto = {
@@ -250,14 +259,20 @@ function DayDetail() {
         });
 
         notify.success(
-          "¡Rutina completada!",
-          "Has completado todos los ejercicios del día. Racha y progreso actualizados 🔥",
+          pick("¡Rutina completada!", "Workout completed!"),
+          pick(
+            "Has completado todos los ejercicios del día. Racha y progreso actualizados 🔥",
+            "You completed all exercises for today. Streak and progress updated 🔥",
+          ),
         );
       } else {
-        notify.success("¡Ejercicio completado!", "Progreso guardado 💪");
+        notify.success(
+          pick("¡Ejercicio completado!", "Exercise completed!"),
+          pick("Progreso guardado 💪", "Progress saved 💪"),
+        );
       }
     } catch (error) {
-      notify.error("Error al actualizar", "Intenta de nuevo");
+      notify.error(pick("Error al actualizar", "Error updating"), pick("Intenta de nuevo", "Please try again"));
       console.error("Error al completar ejercicio:", error);
       throw error;
     }
@@ -294,7 +309,7 @@ function DayDetail() {
       <AppShell>
         <Button variant="ghost" size="sm" asChild className="mb-4 -ml-2 hover:text-white">
           <Link to="/routine/$studentId" params={{ studentId: user?.studentId?.toString() ?? "" }}>
-            <ArrowLeft className="h-4 w-4" /> Volver a la semana
+            <ArrowLeft className="h-4 w-4" /> {pick("Volver a la semana", "Back to week")}
           </Link>
         </Button>
 
@@ -310,7 +325,9 @@ function DayDetail() {
               </h1>
               {!actualDay?.rest && (
                 <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4 sm:mt-5 text-xs sm:text-sm">
-                  <Badge variant="secondary">{actualDay?.exercises.length} ejercicios</Badge>
+                  <Badge variant="secondary">
+                    {actualDay?.exercises.length} {pick("ejercicios", "exercises")}
+                  </Badge>
                 </div>
               )}
             </div>
@@ -320,7 +337,7 @@ function DayDetail() {
                 className="bg-gradient-primary hover:opacity-90 shadow-glow self-start sm:self-auto shrink-0 cursor-pointer"
                 size="lg"
               >
-                <Plus className="h-4 w-4 mr-1.5" /> Agregar ejercicio
+                <Plus className="h-4 w-4 mr-1.5" /> {pick("Agregar ejercicio", "Add exercise")}
               </Button>
             )}
           </div>
@@ -329,17 +346,20 @@ function DayDetail() {
         {actualDay?.rest ? (
           <Card className="bg-gradient-card border-border p-12 text-center">
             <div className="text-7xl mb-4">🌿</div>
-            <h2 className="font-display text-4xl mb-2">Descanso</h2>
+            <h2 className="font-display text-4xl mb-2">{pick("Descanso", "Rest Day")}</h2>
             <p className="text-muted-foreground max-w-md mx-auto mb-6">
-              Recuperarse es parte del entrenamiento. Hidrátate, duerme bien y mueve el cuerpo con
-              calma.
+              {pick(
+                "Recuperarse es parte del entrenamiento. Hidrátate, duerme bien y mueve el cuerpo con calma.",
+                "Recovery is part of training. Hydrate, sleep well, and move gently.",
+              )}
             </p>
             {isUserIndependent(user) && (
               <Button
                 onClick={() => setShowAddExerciseModal(true)}
                 className="bg-gradient-primary hover:opacity-90 shadow-glow cursor-pointer"
               >
-                <Plus className="h-4 w-4 mr-1.5" /> Agregar ejercicio a este día
+                <Plus className="h-4 w-4 mr-1.5" />{" "}
+                {pick("Agregar ejercicio a este día", "Add exercise to this day")}
               </Button>
             )}
           </Card>
@@ -358,17 +378,21 @@ function DayDetail() {
                       <div className="flex items-center gap-2">
                         <Link2 className="h-4 w-4 text-amber-400 shrink-0" />
                         <span className="font-bold tracking-wide uppercase text-[11px]">
-                          Serie Combinada #{ex.superSetTag}
+                          {pick(`Serie Combinada #${ex.superSetTag}`, `Superset #${ex.superSetTag}`)}
                         </span>
                         <span className="hidden sm:inline text-amber-200/80">
-                          • Realiza 1 set de cada ejercicio antes de descansar
+                          •{" "}
+                          {pick(
+                            "Realiza 1 set de cada ejercicio antes de descansar",
+                            "Perform 1 set of each exercise before resting",
+                          )}
                         </span>
                       </div>
                       <Badge
                         variant="outline"
                         className="border-amber-500/40 text-amber-300 bg-amber-500/10 text-[10px]"
                       >
-                        Descanso único al final
+                        {pick("Descanso único al final", "Single rest at the end")}
                       </Badge>
                     </div>
                   )}
@@ -437,6 +461,7 @@ function ExerciseRow({
   onSetUpdate: (exerciseId: number, updatedSet: DailyExerciseSets) => void;
 }) {
   const { isRestTimerRunning } = useContext(RoutineTimerContext);
+  const { pick } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [notes, setNotes] = useState(ex.studentNotes || "");
   const [showSets, setShowSets] = useState(false);
@@ -507,15 +532,14 @@ function ExerciseRow({
         </div>
 
         <div className="flex-1 min-w-0">
-          {/* TAG / ETIQUETA VISIBLE DE SERIE COMBINADA */}
           {isSuperSet && (
             <div className="flex flex-wrap items-center gap-1.5 mb-2">
               <Badge className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border-amber-500/40 gap-1.5 text-xs py-0.5 px-2.5 font-semibold shadow-sm">
                 <Link2 className="h-3.5 w-3.5 text-amber-400" />
-                <span>Serie Combinada #{ex.superSetTag}</span>
+                <span>{pick(`Serie Combinada #${ex.superSetTag}`, `Superset #${ex.superSetTag}`)}</span>
                 {ex.superSetOrder && (
                   <span className="text-amber-200/90 font-normal">
-                    • Ejercicio {ex.superSetOrder} de {totalInSuperSet}
+                    • {pick(`Ejercicio ${ex.superSetOrder} de ${totalInSuperSet}`, `Exercise ${ex.superSetOrder} of ${totalInSuperSet}`)}
                   </span>
                 )}
               </Badge>
@@ -524,7 +548,7 @@ function ExerciseRow({
                   variant="outline"
                   className="border-amber-500/30 text-amber-400/90 text-[10px] py-0 px-2"
                 >
-                  1° en la combinación
+                  {pick("1° en la combinación", "1st in superset")}
                 </Badge>
               )}
               {isLastInSuperSet && (
@@ -532,7 +556,7 @@ function ExerciseRow({
                   variant="outline"
                   className="border-emerald-500/30 text-emerald-400/90 text-[10px] py-0 px-2"
                 >
-                  Cierre de ronda (Activa descanso)
+                  {pick("Cierre de ronda (Activa descanso)", "End of round (Triggers rest)")}
                 </Badge>
               )}
             </div>
@@ -552,10 +576,10 @@ function ExerciseRow({
                   size="sm"
                   onClick={() => onOpenVideo(ex)}
                   className="gap-1.5 text-primary border-primary/30 hover:bg-primary/10 hover:text-primary transition-all shadow-sm"
-                  title="Reproducir video demostrativo"
+                  title={pick("Reproducir video demostrativo", "Play demo video")}
                 >
                   <PlayCircle className="h-4 w-4 text-primary" />
-                  <span className="hidden sm:inline">Ver video</span>
+                  <span className="hidden sm:inline">{pick("Ver video", "Watch video")}</span>
                   <span className="sm:hidden">Video</span>
                 </Button>
               )}
@@ -566,35 +590,35 @@ function ExerciseRow({
                 className="gap-1"
               >
                 <Layers className="h-4 w-4" />
-                {showSets ? "Ocultar" : "Series"}
+                {showSets ? pick("Ocultar", "Hide") : pick("Series", "Sets")}
                 {showSets ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
               </Button>
             </div>
           </div>
 
-          {/* Miniatura de video si está disponible */}
           {hasVideo && (
             <div className="mt-2.5 mb-3">
               <button
                 type="button"
                 onClick={() => onOpenVideo(ex)}
                 className="group relative block w-full sm:max-w-xs aspect-video rounded-xl overflow-hidden border border-border/70 hover:border-primary/60 bg-black/60 shadow-md text-left transition-all hover:shadow-glow cursor-pointer"
-                title={`Ver técnica de ${ex.exerciseName}`}
+                title={pick(`Ver técnica de ${ex.exerciseName}`, `View technique for ${ex.exerciseName}`)}
               >
                 <VideoThumbnail
                   videoKey={ex.videoKey}
                   videoUrl={ex.videoUrl}
-                  alt={`Video demostrativo de ${ex.exerciseName}`}
+                  alt={pick(`Video demostrativo de ${ex.exerciseName}`, `Demo video for ${ex.exerciseName}`)}
                   showPlayBadge={true}
                   hoverPlay={true}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                 />
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-2.5 flex items-center justify-between">
                   <span className="text-xs font-medium text-white flex items-center gap-1.5 drop-shadow">
-                    <PlayCircle className="h-4 w-4 text-primary" /> Ver movimiento
+                    <PlayCircle className="h-4 w-4 text-primary" />{" "}
+                    {pick("Ver movimiento", "Watch movement")}
                   </span>
                   <Badge className="bg-primary/80 hover:bg-primary text-primary-foreground text-[10px] px-1.5 py-0 h-5 border-0">
-                    Reproducir
+                    {pick("Reproducir", "Play")}
                   </Badge>
                 </div>
               </button>
@@ -608,14 +632,15 @@ function ExerciseRow({
                 let lockReason = "";
 
                 if (isSuperSet) {
-                  // Regla 1: Series anteriores en este mismo ejercicio deben estar completas
                   const prevSetsInCurrent = sortedSets.slice(0, setIdx);
                   if (!prevSetsInCurrent.every((s) => Boolean(s.isAchieved))) {
                     isLocked = true;
-                    lockReason = "Completa tu serie anterior en este ejercicio";
+                    lockReason = pick(
+                      "Completa tu serie anterior en este ejercicio",
+                      "Complete your previous set in this exercise",
+                    );
                   }
 
-                  // Regla 2: Los ejercicios anteriores de la combinación deben haber completado esta misma serie
                   if (!isLocked) {
                     const priorExercises = superSetGroup.slice(0, groupIndex);
                     for (const priorEx of priorExercises) {
@@ -623,13 +648,15 @@ function ExerciseRow({
                       const targetPriorSet = priorSorted[setIdx];
                       if (targetPriorSet && !targetPriorSet.isAchieved) {
                         isLocked = true;
-                        lockReason = `Completa primero el Set #${setIdx + 1} de ${priorEx.exerciseName}`;
+                        lockReason = pick(
+                          `Completa primero el Set #${setIdx + 1} de ${priorEx.exerciseName}`,
+                          `Complete Set #${setIdx + 1} of ${priorEx.exerciseName} first`,
+                        );
                         break;
                       }
                     }
                   }
 
-                  // Regla 3: Si setIdx > 0, los ejercicios posteriores de la combinación deben haber completado la ronda anterior (setIdx - 1)
                   if (!isLocked && setIdx > 0) {
                     const laterExercises = superSetGroup.slice(groupIndex + 1);
                     for (const laterEx of laterExercises) {
@@ -637,18 +664,23 @@ function ExerciseRow({
                       const targetPrevSet = laterSorted[setIdx - 1];
                       if (targetPrevSet && !targetPrevSet.isAchieved) {
                         isLocked = true;
-                        lockReason = `Completa la ronda anterior en ${laterEx.exerciseName} antes de iniciar el Set #${setIdx + 1}`;
+                        lockReason = pick(
+                          `Completa la ronda anterior en ${laterEx.exerciseName} antes de iniciar el Set #${setIdx + 1}`,
+                          `Complete the previous round on ${laterEx.exerciseName} before starting Set #${setIdx + 1}`,
+                        );
                         break;
                       }
                     }
                   }
                 } else {
-                  // Ejercicio estándar individual
                   isLocked =
                     setIdx > 0 &&
                     !sortedSets.slice(0, setIdx).every((prevSet) => Boolean(prevSet.isAchieved));
                   if (isLocked) {
-                    lockReason = "Completa la serie anterior antes de continuar";
+                    lockReason = pick(
+                      "Completa la serie anterior antes de continuar",
+                      "Complete the previous set before continuing",
+                    );
                   }
                 }
 
@@ -673,7 +705,10 @@ function ExerciseRow({
             </div>
           )}
           <Textarea
-            placeholder="Comentarios: sensación, asistencia, dolor, etc."
+            placeholder={pick(
+              "Comentarios: sensación, asistencia, dolor, etc.",
+              "Comments: feel, assistance, soreness, etc.",
+            )}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             className="mt-2 bg-background/50 min-h-[60px]"
@@ -689,17 +724,20 @@ function ExerciseRow({
             disabled={ex.isCompleted || loading || isRestTimerRunning}
             title={
               !ex.isCompleted && isRestTimerRunning
-                ? "No puedes terminar el ejercicio mientras el descanso está en curso"
+                ? pick(
+                    "No puedes terminar el ejercicio mientras el descanso está en curso",
+                    "You cannot finish the exercise while rest timer is running",
+                  )
                 : undefined
             }
           >
             {ex.isCompleted
-              ? "Completado"
+              ? pick("Completado", "Completed")
               : loading
-                ? "Guardando..."
+                ? pick("Guardando…", "Saving…")
                 : isRestTimerRunning
-                  ? "Descanso en curso..."
-                  : "Terminar Ejercicio"}
+                  ? pick("Descanso en curso…", "Resting…")
+                  : pick("Terminar Ejercicio", "Finish Exercise")}
           </Button>
         </div>
       </div>
@@ -735,6 +773,7 @@ function DetailsSetsRow({
   onSetUpdate?: (exId: number, updatedSet: DailyExerciseSets) => void;
 }) {
   const { isRestTimerRunning, startRestTimer } = useContext(RoutineTimerContext);
+  const { pick } = useTranslation();
   const currentSetNumber = displaySetNumber ?? index + 1;
 
   const getInitialWeight = (s: DailyExerciseSets) => {
@@ -810,33 +849,41 @@ function DetailsSetsRow({
 
       onSetUpdate?.(exId, updatedSetObj);
 
-      // Si es ejercicio combinado y NO es el último de la combinación:
-      // Pasar directo al siguiente ejercicio sin activar el cronómetro
       if (isSuperSet && !isLastInSuperSet) {
         notify.info(
-          "¡Set completado!",
+          pick("¡Set completado!", "Set completed!"),
           nextExerciseName
-            ? `Pasa directo a ${nextExerciseName} (${nextExerciseOrder ? `Ejercicio #${nextExerciseOrder}` : "siguiente"}) sin descanso ⚡`
-            : "Pasa directo al siguiente ejercicio de la combinación ⚡",
+            ? pick(
+                `Pasa directo a ${nextExerciseName} (${nextExerciseOrder ? `Ejercicio #${nextExerciseOrder}` : "siguiente"}) sin descanso ⚡`,
+                `Move straight to ${nextExerciseName} (${nextExerciseOrder ? `Exercise #${nextExerciseOrder}` : "next"}) with no rest ⚡`,
+              )
+            : pick(
+                "Pasa directo al siguiente ejercicio de la combinación ⚡",
+                "Move straight to the next exercise in the superset ⚡",
+              ),
         );
         return;
       }
 
-      // Si es ejercicio normal O si es el último de la combinación:
-      // Iniciar el cronómetro de descanso para toda la ronda
       const effectiveRestTime = isSuperSet ? combinedRestTime || set.restTime : set.restTime;
       const restSec = parseRestTimeToSeconds(effectiveRestTime);
       if (restSec > 0) {
         const timerLabel = isSuperSet
-          ? `Descanso Combinado • Ronda #${currentSetNumber}`
+          ? pick(`Descanso Combinado • Ronda #${currentSetNumber}`, `Superset Rest • Round #${currentSetNumber}`)
           : `Set #${currentSetNumber}`;
         startRestTimer(restSec, timerLabel, set.id);
         if (isSuperSet) {
-          notify.success("¡Ronda combinada completada!", `Iniciando descanso de ${restSec}s 🔥`);
+          notify.success(
+            pick("¡Ronda combinada completada!", "Superset round completed!"),
+            pick(`Iniciando descanso de ${restSec}s 🔥`, `Starting ${restSec}s rest 🔥`),
+          );
         }
       }
     } catch (error) {
-      notify.error("Error al actualizar el set", "Intenta de nuevo");
+      notify.error(
+        pick("Error al actualizar el set", "Error updating set"),
+        pick("Intenta de nuevo", "Please try again"),
+      );
       console.error("Error al actualizar set:", error);
     } finally {
       setIsSaving(false);
@@ -852,9 +899,7 @@ function DetailsSetsRow({
         done && "border-success/30 bg-success/5",
       )}
     >
-      {/* LADO IZQUIERDO (AHORA ARRIBA): Datos objetivos alineados */}
       <div className="grid grid-cols-4 gap-2 w-full text-center">
-        {/* Bloque de Nro Serie */}
         <div className="bg-background/40 rounded-lg py-2 px-1">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1 mb-0.5">
             <Layers className="h-3 w-3" /> Set
@@ -862,7 +907,15 @@ function DetailsSetsRow({
           <p className="text-sm sm:text-base font-bold text-primary-glow flex items-center justify-center gap-1">
             #{currentSetNumber}
             {isLocked && (
-              <span title={lockReason || "Bloqueada hasta completar la serie anterior"}>
+              <span
+                title={
+                  lockReason ||
+                  pick(
+                    "Bloqueada hasta completar la serie anterior",
+                    "Locked until previous set is completed",
+                  )
+                }
+              >
                 <Lock className="h-3 w-3 text-muted-foreground" />
               </span>
             )}
@@ -870,42 +923,43 @@ function DetailsSetsRow({
           </p>
         </div>
 
-        {/* Bloque de Repeticiones Objetivo */}
         <div className="bg-background/40 rounded-lg py-2 px-1">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1 mb-0.5">
-            <Repeat className="h-3 w-3" /> Repeticiones
+            <Repeat className="h-3 w-3" /> {pick("Repeticiones", "Reps")}
           </p>
           <p className="text-sm sm:text-base font-semibold text-foreground">{set.targetReps}</p>
         </div>
 
         <div className="bg-background/40 rounded-lg py-2 px-1">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1 mb-0.5">
-            <Layers className="h-3 w-3" /> Peso
+            <Layers className="h-3 w-3" /> {pick("Peso", "Weight")}
           </p>
           <p className="text-sm sm:text-base font-semibold text-foreground">
             {formatWeightWithEquivalent(set.targetWeight)}
           </p>
         </div>
 
-        {/* Bloque de Descanso */}
         <div className="bg-background/40 rounded-lg py-2 px-1">
           <p className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center justify-center gap-1 mb-0.5">
-            <Timer className="h-3 w-3" /> Descanso
+            <Timer className="h-3 w-3" /> {pick("Descanso", "Rest")}
           </p>
           <p className="text-sm sm:text-base font-medium text-muted-foreground">
             {isSuperSet && !isLastInSuperSet ? (
               <span
                 className="text-amber-400 font-semibold text-xs flex items-center justify-center gap-0.5"
-                title="Sin descanso intermedio: pasa directo al siguiente ejercicio"
+                title={pick(
+                  "Sin descanso intermedio: pasa directo al siguiente ejercicio",
+                  "No intermediate rest: move straight to the next exercise",
+                )}
               >
-                <Zap className="h-3 w-3" /> Directo
+                <Zap className="h-3 w-3" /> {pick("Directo", "Straight")}
               </span>
             ) : isSuperSet && isLastInSuperSet ? (
               <span
                 className="text-emerald-400 font-semibold text-xs flex items-center justify-center gap-0.5"
-                title="Descanso único de la ronda combinada"
+                title={pick("Descanso único de la ronda combinada", "Shared superset round rest")}
               >
-                <Timer className="h-3 w-3" /> Único:{" "}
+                <Timer className="h-3 w-3" /> {pick("Único:", "Shared:")}{" "}
                 {formatRestTimeDisplay(combinedRestTime || set.restTime)}
               </span>
             ) : (
@@ -915,11 +969,10 @@ function DetailsSetsRow({
         </div>
       </div>
 
-      {/* LADO DERECHO (AHORA ABAJO): Inputs de registro a todo lo ancho */}
       <div className="grid grid-cols-3 gap-2 w-full">
         <div>
           <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-            <Layers className="h-3 w-3" /> Peso Logrado
+            <Layers className="h-3 w-3" /> {pick("Peso Logrado", "Weight Lifted")}
           </Label>
           <WeightInput
             value={weight}
@@ -931,7 +984,7 @@ function DetailsSetsRow({
         </div>
         <div>
           <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-            <Repeat className="h-3 w-3" /> Repeticiones Logradas
+            <Repeat className="h-3 w-3" /> {pick("Repeticiones Logradas", "Reps Completed")}
           </Label>
           <Input
             placeholder="Reps"
@@ -967,36 +1020,45 @@ function DetailsSetsRow({
           disabled={done || isRestTimerRunning || isSaving || isLocked}
           title={
             isLocked
-              ? lockReason || "Debes completar la serie anterior antes de continuar"
+              ? lockReason ||
+                pick(
+                  "Debes completar la serie anterior antes de continuar",
+                  "You must complete the previous set before continuing",
+                )
               : !done && isRestTimerRunning
-                ? "Descanso en curso. Espera a que el cronómetro termine o ciérralo."
+                ? pick(
+                    "Descanso en curso. Espera a que el cronómetro termine o ciérralo.",
+                    "Rest in progress. Wait for the timer to finish or close it.",
+                  )
                 : undefined
           }
         >
           {isSaving ? (
-            "Guardando..."
+            pick("Guardando…", "Saving…")
           ) : done ? (
-            "Completada"
+            pick("Completada", "Completed")
           ) : isRestTimerRunning ? (
             <span className="flex items-center justify-center gap-1">
-              <Timer className="h-3 w-3 animate-pulse" /> En descanso
+              <Timer className="h-3 w-3 animate-pulse" /> {pick("En descanso", "Resting")}
             </span>
           ) : isLocked ? (
             <span className="flex items-center justify-center gap-1 opacity-80">
-              <Lock className="h-3 w-3" /> Bloqueada
+              <Lock className="h-3 w-3" /> {pick("Bloqueada", "Locked")}
             </span>
           ) : isSuperSet && !isLastInSuperSet ? (
             <span className="flex items-center justify-center gap-1 text-amber-200">
               <Zap className="h-3.5 w-3.5 text-amber-400" />
-              <span>Pasa a #{nextExerciseOrder || 2}</span>
+              <span>{pick(`Pasa a #${nextExerciseOrder || 2}`, `Go to #${nextExerciseOrder || 2}`)}</span>
             </span>
           ) : isSuperSet && isLastInSuperSet ? (
             <span className="flex items-center justify-center gap-1">
               <Timer className="h-3.5 w-3.5" />
-              <span>Descanso ({parseRestTimeToSeconds(combinedRestTime || set.restTime)}s)</span>
+              <span>
+                {pick("Descanso", "Rest")} ({parseRestTimeToSeconds(combinedRestTime || set.restTime)}s)
+              </span>
             </span>
           ) : (
-            "Descansar"
+            pick("Descansar", "Rest")
           )}
         </Button>
       </div>

@@ -19,7 +19,13 @@ import {
 import { notify } from "@/components/NotificationCenter";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/authStore";
-import { isAdminUser } from "@/utils/admin";
+import {
+  canDeleteExercise,
+  canEditGeneralExercises,
+  canManageExercise as canEditExerciseHelper,
+  isGeneralExercise,
+} from "@/utils/admin";
+import { translate, useTranslation } from "@/i18n";
 import {
   getExerciseByCoachId,
   getMuscleGroups,
@@ -67,11 +73,10 @@ import {
 export const Route = createFileRoute("/exercises")({
   head: () => ({
     meta: [
-      { title: "Ejercicios y videos — PyrosFit" },
+      { title: translate("exercises.metaTitle") },
       {
         name: "description",
-        content:
-          "Gestiona la biblioteca de ejercicios de PyrosFit: crea, edita y elimina ejercicios con sus videos demostrativos por grupo muscular.",
+        content: translate("exercises.metaDesc"),
       },
     ],
   }),
@@ -154,28 +159,28 @@ const FALLBACK_MUSCLE_GROUPS: GetMuscleGroupDto[] = [
 /* --------------------------------- page ---------------------------------- */
 
 function EjerciciosPage() {
+  const { t } = useTranslation();
   const {
     muscleGroups: loadedMuscleGroups,
     exercises: initialExercises,
     coachId: loaderCoachId,
   } = Route.useLoaderData();
   const { user } = useAuthStore();
-  const isAdmin = isAdminUser(user);
+  const canEditGeneral = canEditGeneralExercises(user);
   const currentUserId = Number(user?.id || 0);
   const currentCoachId = user?.coachId || user?.id || loaderCoachId || 1;
 
-  const isGeneralExercise = (item: GetExerciseDto) => !item.coachId || !item.isCustom;
+  const canManageExercise = (item: GetExerciseDto) =>
+    canEditExerciseHelper(item, user, currentCoachId);
 
-  const canManageExercise = (item: GetExerciseDto) => {
-    if (isGeneralExercise(item)) return isAdmin;
-    return isAdmin || Number(item.coachId) === Number(currentCoachId);
-  };
+  const canRemoveExercise = (item: GetExerciseDto) =>
+    canDeleteExercise(item, user, currentCoachId);
 
   const muscleGroups = loadedMuscleGroups.length > 0 ? loadedMuscleGroups : FALLBACK_MUSCLE_GROUPS;
 
   const [items, setItems] = useState<GetExerciseDto[]>(initialExercises);
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<string>("Todos");
+  const [group, setGroup] = useState<string>("__ALL__");
   const [onlyVideo, setOnlyVideo] = useState(false);
   const [view, setView] = useState<"grid" | "list">("grid");
 
@@ -240,19 +245,19 @@ function EjerciciosPage() {
     getServeDownloadUrl(raw, true)
       .then((url) => {
         if (!url) {
-          setVideoError("No se pudo obtener el enlace de reproducción.");
+          setVideoError(t("exercises.videoLinkError"));
         } else {
           setActiveVideoUrl(url);
         }
       })
       .catch((err) => {
         console.error("Error al cargar URL del video:", err);
-        setVideoError("Error al cargar el video desde almacenamiento.");
+        setVideoError(t("exercises.videoLoadError"));
       })
       .finally(() => {
         setLoadingVideo(false);
       });
-  }, [preview]);
+  }, [preview, t]);
 
   // Filtered exercises
   const filtered = useMemo(() => {
@@ -261,7 +266,7 @@ function EjerciciosPage() {
     return visibleItems.filter((e) => {
       const muscleName =
         e.muscleGroup || muscleGroups.find((m) => m.id === e.muscleGroupId)?.name || "";
-      const matchesGroup = group === "Todos" || muscleName === group;
+      const matchesGroup = group === "__ALL__" || muscleName === group;
       const hasVideo = !!(e.videoKey?.trim() || e.videoUrl?.trim());
       const matchesVideo = !onlyVideo || hasVideo;
       const cleanDesc = cleanExerciseDescription(e.description);
@@ -297,7 +302,10 @@ function EjerciciosPage() {
 
   function openEdit(item: GetExerciseDto) {
     if (!canManageExercise(item)) {
-      notify.error("Acceso restringido", "Solo un administrador puede editar ejercicios generales.");
+      notify.error(
+        t("exercises.restrictedAccess"),
+        t("exercises.onlyAdminOrSupervisorEditGeneral"),
+      );
       return;
     }
     setEditing(item);
@@ -321,15 +329,12 @@ function EjerciciosPage() {
     if (!file) return;
 
     if (!file.type.startsWith("video/")) {
-      notify.error(
-        "Formato no válido",
-        "Por favor selecciona un archivo de video válido (MP4, WEBM, MOV).",
-      );
+      notify.error(t("exercises.invalidFormatTitle"), t("exercises.invalidFormatDesc"));
       return;
     }
 
     if (file.size > 50 * 1024 * 1024) {
-      notify.error("Archivo demasiado grande", "El video no debe superar los 50MB.");
+      notify.error(t("exercises.fileTooLargeTitle"), t("exercises.fileTooLargeDesc"));
       return;
     }
 
@@ -340,13 +345,13 @@ function EjerciciosPage() {
     if (saving) return;
 
     if (!form.name.trim()) {
-      notify.error("Falta el nombre", "Escribe un nombre para el ejercicio.");
+      notify.error(t("exercises.missingNameTitle"), t("exercises.missingNameDesc"));
       return;
     }
 
     if (videoMode === "url" && form.videoUrl.trim()) {
       if (!/^https?:\/\//i.test(form.videoUrl.trim())) {
-        notify.error("URL inválida", "El enlace del video debe comenzar con http:// o https://");
+        notify.error(t("exercises.invalidUrlTitle"), t("exercises.invalidUrlDesc"));
         return;
       }
     }
@@ -354,13 +359,16 @@ function EjerciciosPage() {
     setSaving(true);
     let finalVideoKey = form.videoKey;
     const muscleName =
-      muscleGroups.find((m) => m.id === form.muscleGroupId)?.name || "General";
+      muscleGroups.find((m) => m.id === form.muscleGroupId)?.name || t("common.general");
 
     try {
       if (editing) {
         const isEditingGeneral = isGeneralExercise(editing);
-        if (isEditingGeneral && !isAdmin) {
-          notify.error("Acceso restringido", "Solo un administrador puede editar ejercicios generales.");
+        if (isEditingGeneral && !canEditGeneral) {
+          notify.error(
+            t("exercises.restrictedAccess"),
+            t("exercises.onlyAdminOrSupervisorEditGeneral"),
+          );
           return;
         }
 
@@ -368,7 +376,7 @@ function EjerciciosPage() {
         if (videoMode === "upload" && selectedFile) {
           setUploading(true);
           setUploadProgress(0);
-          notify.info("Subiendo video demostrativo a Cloudflare R2...");
+          notify.info(t("exercises.uploadingToR2"));
 
           const contentType = getFileContentType(selectedFile);
           const presign = await getPresignedVideoUrl({
@@ -398,8 +406,11 @@ function EjerciciosPage() {
         const independent = isUserIndependent(user);
         const effectiveStudentId = user?.studentId ? Number(user.studentId) : undefined;
         let finalDescription = form.description.trim();
-        if (independent && effectiveStudentId) {
-          finalDescription = formatExerciseDescriptionWithStudentId(finalDescription, effectiveStudentId);
+        if (independent && effectiveStudentId && !isEditingGeneral) {
+          finalDescription = formatExerciseDescriptionWithStudentId(
+            finalDescription,
+            effectiveStudentId,
+          );
         }
 
         const preservedCoachId = isEditingGeneral ? null : editing.coachId ?? currentCoachId;
@@ -434,17 +445,20 @@ function EjerciciosPage() {
           ),
         );
 
-        notify.updated("Ejercicio actualizado", form.name.trim());
+        notify.updated(t("exercises.updatedToast"), form.name.trim());
       } else {
         // 3. Crear ejercicio nuevo en BD
         const independent = isUserIndependent(user);
         const effectiveStudentId = user?.studentId ? Number(user.studentId) : undefined;
+        const createAsGeneral = canEditGeneral && !form.isCustom;
         let finalDescription = form.description.trim();
-        if (independent && effectiveStudentId) {
-          finalDescription = formatExerciseDescriptionWithStudentId(finalDescription, effectiveStudentId);
+        if (independent && effectiveStudentId && !createAsGeneral) {
+          finalDescription = formatExerciseDescriptionWithStudentId(
+            finalDescription,
+            effectiveStudentId,
+          );
         }
 
-        const createAsGeneral = isAdmin && !form.isCustom;
         const targetCoachId = createAsGeneral ? null : independent ? null : currentCoachId;
         const targetIsCustom = createAsGeneral ? false : true;
 
@@ -470,7 +484,7 @@ function EjerciciosPage() {
         if (videoMode === "upload" && selectedFile && newId) {
           setUploading(true);
           setUploadProgress(0);
-          notify.info("Subiendo video demostrativo a Cloudflare R2...");
+          notify.info(t("exercises.uploadingToR2"));
 
           const contentType = getFileContentType(selectedFile);
           const presign = await getPresignedVideoUrl({
@@ -517,7 +531,7 @@ function EjerciciosPage() {
         };
 
         setItems((prev) => [createdItem, ...prev]);
-        notify.created("Ejercicio creado con éxito", form.name.trim());
+        notify.created(t("exercises.createdToast"), form.name.trim());
       }
 
       setFormOpen(false);
@@ -527,9 +541,8 @@ function EjerciciosPage() {
     } catch (err: any) {
       console.error("Error al guardar ejercicio:", err);
       notify.error(
-        "Error al guardar",
-        err?.response?.data?.message ||
-          "No se pudo guardar el ejercicio en el servidor. Intenta de nuevo.",
+        t("exercises.saveErrorTitle"),
+        err?.response?.data?.message || t("exercises.saveErrorDesc"),
       );
     } finally {
       setSaving(false);
@@ -539,19 +552,23 @@ function EjerciciosPage() {
 
   async function confirmDelete() {
     if (!toDelete) return;
+    if (!canRemoveExercise(toDelete)) {
+      notify.error(t("exercises.restrictedAccess"), t("exercises.onlyAdminDeleteGeneral"));
+      setToDelete(null);
+      return;
+    }
     setDeleting(true);
 
     try {
       await deleteExercise(toDelete.id);
       setItems((prev) => prev.filter((e) => e.id !== toDelete.id));
-      notify.deleted("Ejercicio eliminado", toDelete.name);
+      notify.deleted(t("exercises.deletedToast"), toDelete.name);
       setToDelete(null);
     } catch (err: any) {
       console.error("Error al eliminar ejercicio:", err);
       notify.error(
-        "Error al eliminar",
-        err?.response?.data?.message ||
-          "No se pudo eliminar el ejercicio. Puede que esté asignado a alguna rutina activa.",
+        t("exercises.deleteErrorTitle"),
+        err?.response?.data?.message || t("exercises.deleteErrorDesc"),
       );
     } finally {
       setDeleting(false);
@@ -569,22 +586,24 @@ function EjerciciosPage() {
                 <Dumbbell className="h-6 w-6 text-primary-foreground" />
               </div>
               <div>
-                <h1 className="text-2xl font-display tracking-wide">Ejercicios y videos</h1>
-                <p className="text-sm text-muted-foreground">
-                  Biblioteca técnica del entrenador — administra ejercicios y videos demostrativos.
-                </p>
+                <h1 className="text-2xl font-display tracking-wide">{t("exercises.title")}</h1>
+                <p className="text-sm text-muted-foreground">{t("exercises.subtitle")}</p>
               </div>
             </div>
             <Button onClick={openCreate} className="bg-gradient-primary shadow-glow">
-              <Plus className="h-4 w-4 mr-2" /> Nuevo ejercicio
+              <Plus className="h-4 w-4 mr-2" /> {t("exercises.newExercise")}
             </Button>
           </div>
 
           <div className="grid grid-cols-3 gap-3 mt-5">
             {[
-              { label: "Ejercicios", value: items.length, icon: Dumbbell },
-              { label: "Con video", value: withVideoCount, icon: Video },
-              { label: "Sin video", value: items.length - withVideoCount, icon: VideoOff },
+              { label: t("exercises.statTotal"), value: items.length, icon: Dumbbell },
+              { label: t("exercises.statWithVideo"), value: withVideoCount, icon: Video },
+              {
+                label: t("exercises.statWithoutVideo"),
+                value: items.length - withVideoCount,
+                icon: VideoOff,
+              },
             ].map((s) => (
               <div key={s.label} className="rounded-xl border border-border bg-card/50 p-3">
                 <div className="flex items-center gap-2 text-muted-foreground text-xs">
@@ -605,20 +624,20 @@ function EjerciciosPage() {
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar por ejercicio, técnica o grupo muscular…"
+                placeholder={t("exercises.searchPlaceholder")}
                 className="pl-9"
               />
             </div>
             <div className="flex items-center gap-3">
               <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer">
                 <Switch checked={onlyVideo} onCheckedChange={setOnlyVideo} />
-                Solo con video
+                {t("exercises.onlyWithVideo")}
               </label>
               <div className="flex rounded-lg border border-border overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setView("grid")}
-                  aria-label="Vista tarjetas"
+                  aria-label={t("exercises.gridView")}
                   className={cn(
                     "p-2 transition-colors",
                     view === "grid"
@@ -631,7 +650,7 @@ function EjerciciosPage() {
                 <button
                   type="button"
                   onClick={() => setView("list")}
-                  aria-label="Vista lista"
+                  aria-label={t("exercises.listView")}
                   className={cn(
                     "p-2 transition-colors",
                     view === "list"
@@ -649,15 +668,15 @@ function EjerciciosPage() {
             <Filter className="h-3.5 w-3.5 text-muted-foreground" />
             <button
               type="button"
-              onClick={() => setGroup("Todos")}
+              onClick={() => setGroup("__ALL__")}
               className={cn(
                 "px-3 py-1 rounded-full text-xs border transition-all",
-                group === "Todos"
+                group === "__ALL__"
                   ? "bg-gradient-primary text-primary-foreground border-transparent shadow-glow"
                   : "border-border text-muted-foreground hover:text-foreground hover:border-primary/40",
               )}
             >
-              Todos
+              {t("common.all")}
             </button>
             {muscleGroups.map((g) => (
               <button
@@ -681,21 +700,18 @@ function EjerciciosPage() {
         {filtered.length === 0 ? (
           <Card className="p-10 text-center bg-gradient-card border-border">
             <Sparkles className="h-8 w-8 mx-auto text-primary-glow mb-3" />
-            <p className="font-medium">Sin resultados</p>
-            <p className="text-sm text-muted-foreground">
-              Ajusta los filtros de búsqueda o crea un nuevo ejercicio para tu biblioteca.
-            </p>
+            <p className="font-medium">{t("exercises.emptyTitle")}</p>
+            <p className="text-sm text-muted-foreground">{t("exercises.emptyDesc")}</p>
           </Card>
         ) : view === "grid" ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((e) => {
               const rawVideo = e.videoUrl?.trim() || e.videoKey?.trim();
               const hasVideo = !!rawVideo;
-              const ytThumb = thumbFor(rawVideo);
               const muscleName =
                 e.muscleGroup ||
                 muscleGroups.find((m) => m.id === e.muscleGroupId)?.name ||
-                "General";
+                t("common.general");
 
               return (
                 <Card
@@ -711,7 +727,7 @@ function EjerciciosPage() {
                       <VideoThumbnail
                         videoKey={e.videoKey}
                         videoUrl={e.videoUrl}
-                        alt={`Miniatura del video de ${e.name}`}
+                        alt={t("exercises.videoThumbAlt", { name: e.name })}
                         hoverPlay={true}
                         showPlayBadge={true}
                         className="group-hover:scale-105"
@@ -719,7 +735,9 @@ function EjerciciosPage() {
                     ) : (
                       <div className="h-full w-full flex flex-col items-center justify-center text-muted-foreground gap-1 bg-zinc-950/60">
                         <VideoOff className="h-6 w-6 text-muted-foreground/50" />
-                        <span className="text-xs text-muted-foreground/60">Sin video</span>
+                        <span className="text-xs text-muted-foreground/60">
+                          {t("exercises.withoutVideo")}
+                        </span>
                       </div>
                     )}
                   </button>
@@ -733,17 +751,19 @@ function EjerciciosPage() {
                         </Badge>
                       </div>
                       <p className="text-xs text-muted-foreground line-clamp-2">
-                        {cleanExerciseDescription(e.description) || "Sin descripción técnica agregada."}
+                        {cleanExerciseDescription(e.description) || t("exercises.noDescription")}
                       </p>
                     </div>
 
                     <div className="flex items-center justify-between pt-2 border-t border-border/50">
                       {e.isCustom ? (
                         <Badge className="bg-primary/15 text-primary-glow border-primary/30 text-[10px]">
-                          Personalizado
+                          {t("exercises.custom")}
                         </Badge>
                       ) : (
-                        <span className="text-[11px] text-muted-foreground">Biblioteca base</span>
+                        <span className="text-[11px] text-muted-foreground">
+                          {t("exercises.baseLibrary")}
+                        </span>
                       )}
 
                       <div className="flex gap-1">
@@ -752,7 +772,7 @@ function EjerciciosPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => setPreview(e)}
-                            aria-label={`Reproducir video de ${e.name}`}
+                            aria-label={t("exercises.playVideoAria", { name: e.name })}
                             className="h-8 w-8 text-primary hover:text-primary-glow"
                           >
                             <PlayCircle className="h-4 w-4" />
@@ -763,18 +783,18 @@ function EjerciciosPage() {
                             variant="ghost"
                             size="icon"
                             onClick={() => openEdit(e)}
-                            aria-label={`Editar ${e.name}`}
+                            aria-label={t("exercises.editAria", { name: e.name })}
                             className="h-8 w-8"
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
                         )}
-                        {canManageExercise(e) && (
+                        {canRemoveExercise(e) && (
                           <Button
                             variant="ghost"
                             size="icon"
                             onClick={() => setToDelete(e)}
-                            aria-label={`Eliminar ${e.name}`}
+                            aria-label={t("exercises.deleteAria", { name: e.name })}
                             className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/15"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -794,7 +814,7 @@ function EjerciciosPage() {
               const muscleName =
                 e.muscleGroup ||
                 muscleGroups.find((m) => m.id === e.muscleGroupId)?.name ||
-                "General";
+                t("common.general");
 
               return (
                 <div key={e.id} className="flex items-center gap-3 p-3 sm:p-4">
@@ -816,13 +836,15 @@ function EjerciciosPage() {
                       <p className="font-medium truncate">{e.name}</p>
                       {e.isCustom && (
                         <Badge className="bg-primary/15 text-primary-glow border-primary/30 text-[9px] px-1.5 py-0">
-                          Propio
+                          {t("exercises.own")}
                         </Badge>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {muscleName} • {videoSrc ? "Con video" : "Sin video"}
-                      {cleanExerciseDescription(e.description) ? ` — ${cleanExerciseDescription(e.description)}` : ""}
+                      {muscleName} • {videoSrc ? t("exercises.withVideo") : t("exercises.withoutVideo")}
+                      {cleanExerciseDescription(e.description)
+                        ? ` — ${cleanExerciseDescription(e.description)}`
+                        : ""}
                     </p>
                   </div>
                   {videoSrc && (
@@ -830,7 +852,7 @@ function EjerciciosPage() {
                       variant="ghost"
                       size="icon"
                       onClick={() => setPreview(e)}
-                      aria-label={`Ver video de ${e.name}`}
+                      aria-label={t("exercises.viewVideoAria", { name: e.name })}
                       className="text-primary hover:text-primary-glow"
                     >
                       <PlayCircle className="h-4 w-4" />
@@ -841,17 +863,17 @@ function EjerciciosPage() {
                       variant="ghost"
                       size="icon"
                       onClick={() => openEdit(e)}
-                      aria-label={`Editar ${e.name}`}
+                      aria-label={t("exercises.editAria", { name: e.name })}
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
                   )}
-                  {canManageExercise(e) && (
+                  {canRemoveExercise(e) && (
                     <Button
                       variant="ghost"
                       size="icon"
                       onClick={() => setToDelete(e)}
-                      aria-label={`Eliminar ${e.name}`}
+                      aria-label={t("exercises.deleteAria", { name: e.name })}
                       className="text-destructive hover:text-destructive hover:bg-destructive/15"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -881,31 +903,31 @@ function EjerciciosPage() {
             <DialogTitle className="font-display tracking-wide text-xl">
               {editing
                 ? isGeneralExercise(editing)
-                  ? "Editar ejercicio general"
-                  : "Editar ejercicio"
-                : "Nuevo ejercicio"}
+                  ? t("exercises.modalEditGeneralTitle")
+                  : t("exercises.modalEditTitle")
+                : t("exercises.modalCreateTitle")}
             </DialogTitle>
             <DialogDescription>
               {editing && isGeneralExercise(editing)
-                ? "Actualiza los datos y el video demostrativo de este ejercicio general visible para todos los entrenadores."
-                : "Define el nombre, grupo muscular y video demostrativo para tus rutinas."}
+                ? t("exercises.modalEditGeneralDesc")
+                : t("exercises.modalDefaultDesc")}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="ex-name">Nombre del ejercicio *</Label>
+              <Label htmlFor="ex-name">{t("exercises.fieldName")}</Label>
               <Input
                 id="ex-name"
                 value={form.name}
                 onChange={(ev) => setForm({ ...form, name: ev.target.value })}
-                placeholder="Ej. Press inclinado con mancuernas"
+                placeholder={t("exercises.fieldNamePlaceholder")}
                 disabled={saving}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label>Grupo muscular *</Label>
+              <Label>{t("exercises.fieldMuscleGroup")}</Label>
               <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto p-1 rounded-lg border border-border/50 bg-card/40">
                 {muscleGroups.map((g) => (
                   <button
@@ -929,7 +951,7 @@ function EjerciciosPage() {
             <div className="space-y-2 p-3.5 rounded-xl border border-border bg-card/60">
               <div className="flex items-center justify-between">
                 <Label className="text-sm font-medium flex items-center gap-2">
-                  <Video className="h-4 w-4 text-primary" /> Video demostrativo
+                  <Video className="h-4 w-4 text-primary" /> {t("exercises.fieldVideo")}
                 </Label>
                 <div className="flex items-center gap-1 bg-muted/40 p-0.5 rounded-lg border border-border/60 text-xs">
                   <button
@@ -942,7 +964,7 @@ function EjerciciosPage() {
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <Upload className="h-3 w-3" /> Subir archivo (R2)
+                    <Upload className="h-3 w-3" /> {t("exercises.videoModeUpload")}
                   </button>
                   <button
                     type="button"
@@ -954,7 +976,7 @@ function EjerciciosPage() {
                         : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    <Link2 className="h-3 w-3" /> Enlace / YouTube
+                    <Link2 className="h-3 w-3" /> {t("exercises.videoModeUrl")}
                   </button>
                 </div>
               </div>
@@ -978,14 +1000,12 @@ function EjerciciosPage() {
                     </div>
                     <div>
                       <p className="text-xs font-medium">
-                        {selectedFile
-                          ? selectedFile.name
-                          : "Haz clic para seleccionar un video (MP4, WEBM)"}
+                        {selectedFile ? selectedFile.name : t("exercises.selectVideoPrompt")}
                       </p>
                       <p className="text-[10px] text-muted-foreground">
                         {selectedFile
                           ? `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`
-                          : "Máximo 50MB. Se alojará en Cloudflare R2 con streaming rápido"}
+                          : t("exercises.selectVideoHint")}
                       </p>
                     </div>
                   </div>
@@ -994,7 +1014,9 @@ function EjerciciosPage() {
                     <div className="flex items-center justify-between text-xs p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
                       <div className="flex items-center gap-2 truncate">
                         <CheckCircle2 className="h-4 w-4 shrink-0" />
-                        <span className="truncate">Video actual: {form.videoKey}</span>
+                        <span className="truncate">
+                          {t("exercises.currentVideo", { key: form.videoKey })}
+                        </span>
                       </div>
                       <Button
                         type="button"
@@ -1003,7 +1025,7 @@ function EjerciciosPage() {
                         onClick={() => setForm({ ...form, videoKey: "" })}
                         className="h-6 text-xs text-muted-foreground hover:text-destructive"
                       >
-                        Quitar
+                        {t("exercises.removeVideo")}
                       </Button>
                     </div>
                   )}
@@ -1011,7 +1033,7 @@ function EjerciciosPage() {
                   {uploading && (
                     <div className="space-y-1 pt-1">
                       <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>Subiendo a Cloudflare R2...</span>
+                        <span>{t("exercises.uploadingProgress")}</span>
                         <span>{uploadProgress}%</span>
                       </div>
                       <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
@@ -1029,13 +1051,13 @@ function EjerciciosPage() {
                     id="ex-video"
                     value={form.videoUrl}
                     onChange={(ev) => setForm({ ...form, videoUrl: ev.target.value })}
-                    placeholder="https://www.youtube.com/watch?v=... o URL directa"
+                    placeholder={t("exercises.videoUrlPlaceholder")}
                     disabled={saving}
                   />
                   {thumbFor(form.videoUrl) && (
                     <img
                       src={thumbFor(form.videoUrl)!}
-                      alt="Vista previa del video"
+                      alt={t("exercises.videoPreviewAlt")}
                       className="rounded-lg border border-border w-full aspect-video object-cover"
                     />
                   )}
@@ -1044,25 +1066,25 @@ function EjerciciosPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="ex-desc">Instrucciones técnicas / Descripción</Label>
+              <Label htmlFor="ex-desc">{t("exercises.fieldDescription")}</Label>
               <Textarea
                 id="ex-desc"
                 rows={3}
                 value={form.description}
                 onChange={(ev) => setForm({ ...form, description: ev.target.value })}
-                placeholder="Indicaciones de postura, agarre, tempo o errores comunes a evitar…"
+                placeholder={t("exercises.fieldDescriptionPlaceholder")}
                 disabled={saving}
               />
             </div>
 
-            {!editing && isAdmin && (
+            {!editing && canEditGeneral && (
               <label className="flex items-center gap-3 text-sm cursor-pointer pt-1">
                 <Switch
                   checked={!form.isCustom}
                   onCheckedChange={(isGeneral) => setForm({ ...form, isCustom: !isGeneral })}
                   disabled={saving}
                 />
-                <span>Publicar como ejercicio general (visible para todos los entrenadores)</span>
+                <span>{t("exercises.publishAsGeneral")}</span>
               </label>
             )}
           </div>
@@ -1078,7 +1100,7 @@ function EjerciciosPage() {
               }}
               disabled={saving}
             >
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button
               onClick={handleSave}
@@ -1089,15 +1111,15 @@ function EjerciciosPage() {
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                   {uploading
-                    ? "Subiendo video..."
+                    ? t("exercises.uploadingVideoBtn")
                     : editing
-                    ? "Guardando cambios..."
-                    : "Guardando ejercicio..."}
+                      ? t("exercises.savingChangesBtn")
+                      : t("exercises.savingExerciseBtn")}
                 </>
               ) : editing ? (
-                "Guardar cambios"
+                t("common.saveChanges")
               ) : (
-                "Crear ejercicio"
+                t("exercises.createExerciseBtn")
               )}
             </Button>
           </DialogFooter>
@@ -1108,24 +1130,23 @@ function EjerciciosPage() {
       <Dialog open={!!toDelete} onOpenChange={(o) => !o && !deleting && setToDelete(null)}>
         <DialogContent className="bg-gradient-card border-border sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Eliminar ejercicio</DialogTitle>
+            <DialogTitle>{t("exercises.deleteDialogTitle")}</DialogTitle>
             <DialogDescription>
-              ¿Seguro que deseas eliminar “{toDelete?.name}”? Esta acción lo quitará de tu
-              biblioteca personalizada.
+              {t("exercises.deleteDialogDesc", { name: toDelete?.name ?? "" })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setToDelete(null)} disabled={deleting}>
-              Cancelar
+              {t("common.cancel")}
             </Button>
             <Button variant="destructive" onClick={confirmDelete} disabled={deleting}>
               {deleting ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Eliminando...
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t("common.deleting")}
                 </>
               ) : (
                 <>
-                  <Trash2 className="h-4 w-4 mr-2" /> Eliminar
+                  <Trash2 className="h-4 w-4 mr-2" /> {t("common.delete")}
                 </>
               )}
             </Button>
@@ -1149,14 +1170,14 @@ function EjerciciosPage() {
                 <p className="text-xs text-muted-foreground">
                   {preview.muscleGroup ||
                     muscleGroups.find((m) => m.id === preview.muscleGroupId)?.name ||
-                    "General"}
+                    t("common.general")}
                 </p>
               </div>
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => setPreview(null)}
-                aria-label="Cerrar video"
+                aria-label={t("exercises.closeVideoAria")}
                 className="h-8 w-8"
               >
                 <X className="h-5 w-5" />
@@ -1173,14 +1194,14 @@ function EjerciciosPage() {
                     <iframe
                       className="h-full w-full"
                       src={`https://www.youtube.com/embed/${ytId}?autoplay=1`}
-                      title={`Video demostrativo de ${preview.name}`}
+                      title={t("exercises.demoVideoTitle", { name: preview.name })}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
                       allowFullScreen
                     />
                   ) : loadingVideo ? (
                     <div className="flex flex-col items-center justify-center p-8 text-muted-foreground gap-3">
                       <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                      <p className="text-xs">Cargando video demostrativo...</p>
+                      <p className="text-xs">{t("exercises.loadingVideo")}</p>
                     </div>
                   ) : videoError ? (
                     <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 text-center">
@@ -1195,13 +1216,13 @@ function EjerciciosPage() {
                           getServeDownloadUrl(raw, true)
                             .then((url) => {
                               if (url) setActiveVideoUrl(url);
-                              else setVideoError("No se pudo obtener el video.");
+                              else setVideoError(t("exercises.videoFetchError"));
                             })
                             .finally(() => setLoadingVideo(false));
                         }}
                         className="mt-2"
                       >
-                        Reintentar
+                        {t("common.retry")}
                       </Button>
                     </div>
                   ) : activeVideoUrl ? (
@@ -1215,13 +1236,13 @@ function EjerciciosPage() {
                       onError={(e) => {
                         const err = e.currentTarget.error;
                         console.error("Error reproductor HTML5:", err?.code, err?.message);
-                        setVideoError("El formato del video no pudo ser reproducido por el navegador.");
+                        setVideoError(t("exercises.videoFormatError"));
                       }}
                     />
                   ) : (
                     <div className="text-center text-muted-foreground p-6">
                       <VideoOff className="h-10 w-10 mx-auto mb-2 text-muted-foreground/60" />
-                      <p className="text-sm">No hay video disponible para este ejercicio.</p>
+                      <p className="text-sm">{t("exercises.noVideoAvailable")}</p>
                     </div>
                   )}
                 </div>

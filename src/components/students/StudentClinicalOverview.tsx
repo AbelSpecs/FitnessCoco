@@ -23,6 +23,7 @@ import {
   Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 interface StudentClinicalOverviewProps {
   student?: Student | null;
@@ -35,40 +36,51 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
   className,
   defaultOpen = false,
 }) => {
+  const { pick, locale } = useTranslation();
   const [isOpen, setIsOpen] = useState(defaultOpen);
 
-  // Cálculos y formateos memoizados para evitar re-renders innecesarios
-  const weight = useMemo(() => formatMetric(student?.weight, "kg"), [student?.weight]);
-  const height = useMemo(() => formatMetric(student?.height, "cm"), [student?.height]);
+  const weight = useMemo(
+    () => formatMetric(student?.weight, "kg", undefined, locale),
+    [student?.weight, locale],
+  );
+  const height = useMemo(
+    () => formatMetric(student?.height, "cm", undefined, locale),
+    [student?.height, locale],
+  );
   const bodyFat = useMemo(
-    () => formatMetric(student?.bodyFatPercentage, "%"),
-    [student?.bodyFatPercentage],
+    () => formatMetric(student?.bodyFatPercentage, "%", undefined, locale),
+    [student?.bodyFatPercentage, locale],
   );
   const bmiData = useMemo(
-    () => calculateBMI(student?.weight, student?.height),
-    [student?.weight, student?.height],
+    () => calculateBMI(student?.weight, student?.height, locale),
+    [student?.weight, student?.height, locale],
   );
 
   const activityData = useMemo(
-    () => formatActivityLevel(student?.activityLevel),
-    [student?.activityLevel],
+    () => formatActivityLevel(student?.activityLevel, locale),
+    [student?.activityLevel, locale],
   );
   const experienceData = useMemo(
-    () => formatFitnessExperience(student?.fitnessExperience),
-    [student?.fitnessExperience],
+    () => formatFitnessExperience(student?.fitnessExperience, locale),
+    [student?.fitnessExperience, locale],
   );
 
   const medicalConditions = useMemo(
-    () => formatClinicalText(student?.medicalConditions, "Ninguna"),
-    [student?.medicalConditions],
+    () => formatClinicalText(student?.medicalConditions, pick("Ninguna", "None"), locale),
+    [student?.medicalConditions, pick, locale],
   );
   const allergies = useMemo(
-    () => formatClinicalText(student?.allergies, "Ninguna"),
-    [student?.allergies],
+    () => formatClinicalText(student?.allergies, pick("Ninguna", "None"), locale),
+    [student?.allergies, pick, locale],
   );
   const generalNotes = useMemo(
-    () => formatClinicalText(student?.generalNotes, "Sin observaciones adicionales"),
-    [student?.generalNotes],
+    () =>
+      formatClinicalText(
+        student?.generalNotes,
+        pick("Sin observaciones adicionales", "No additional notes"),
+        locale,
+      ),
+    [student?.generalNotes, pick, locale],
   );
 
   // Detección de banderas rojas clínicas para alerta preventiva en el entrenador
@@ -109,7 +121,7 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[10px] sm:text-xs uppercase tracking-[0.2em] font-semibold text-primary-glow">
-                    Ficha del Cliente
+                    {pick("Ficha del Cliente", "Client Profile")}
                   </span>
                   {hasHealthAlert && (
                     <Badge
@@ -117,17 +129,16 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                       className="border-amber-500/40 bg-amber-500/10 text-amber-300 text-[10px] font-medium py-0 px-2 flex items-center gap-1"
                     >
                       <AlertTriangle className="h-3 w-3" />
-                      Atención clínica
+                      {pick("Atención clínica", "Clinical attention")}
                     </Badge>
                   )}
                 </div>
                 <h3 className="font-display text-sm sm:text-base font-semibold text-foreground tracking-tight">
-                  Datos Antropométricos y Clínicos
+                  {pick("Datos Antropométricos y Clínicos", "Anthropometric & Clinical Data")}
                 </h3>
               </div>
             </div>
 
-            {/* Micro-resumen en estado colapsado para máxima ergonomía */}
             <div className="flex items-center gap-2 sm:gap-4 shrink-0">
               {!isOpen && (
                 <div className="hidden lg:flex items-center gap-2 text-xs text-muted-foreground">
@@ -170,7 +181,9 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
 
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground group-hover:text-foreground transition-colors font-medium">
                 <span className="hidden sm:inline">
-                  {isOpen ? "Ocultar detalles" : "Ver detalles"}
+                  {isOpen
+                    ? pick("Ocultar detalles", "Hide details")
+                    : pick("Ver detalles", "View details")}
                 </span>
                 <div className="p-1 rounded-lg bg-secondary/50 border border-border/60">
                   <ChevronDown
@@ -185,17 +198,16 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
           </button>
         </CollapsibleTrigger>
 
-        {/* Contenido expandible detallado */}
         <CollapsibleContent className="animate-in fade-in-50 duration-200">
           <div className="px-4 sm:px-6 pb-5 pt-1 border-t border-border/50">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-3">
-              {/* Tarjeta 1: Antropometría (AC1) */}
+              {/* Tarjeta 1: Antropometría */}
               <div className="rounded-xl border border-border/70 bg-card/40 p-4 flex flex-col justify-between hover:border-primary/30 transition-colors">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground flex items-center gap-1.5">
                       <Scale className="h-3.5 w-3.5 text-sky-400" />
-                      Antropometría
+                      {pick("Antropometría", "Anthropometry")}
                     </span>
                     {bmiData && (
                       <Badge
@@ -210,16 +222,15 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                             "border-rose-500/40 bg-rose-500/10 text-rose-300",
                         )}
                       >
-                        IMC {bmiData.bmi} · {bmiData.category}
+                        {pick("IMC", "BMI")} {bmiData.bmi} · {bmiData.category}
                       </Badge>
                     )}
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-center">
-                    {/* Peso */}
                     <div className="p-2 rounded-lg bg-background/50 border border-border/50 flex flex-col items-center justify-center">
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">
-                        Peso
+                        {pick("Peso", "Weight")}
                       </span>
                       <span
                         className={cn(
@@ -233,10 +244,9 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                       </span>
                     </div>
 
-                    {/* Altura */}
                     <div className="p-2 rounded-lg bg-background/50 border border-border/50 flex flex-col items-center justify-center">
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">
-                        Altura
+                        {pick("Altura", "Height")}
                       </span>
                       <span
                         className={cn(
@@ -250,10 +260,9 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                       </span>
                     </div>
 
-                    {/* % Grasa */}
                     <div className="p-2 rounded-lg bg-background/50 border border-border/50 flex flex-col items-center justify-center">
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider mb-0.5">
-                        Grasa
+                        {pick("Grasa", "Body Fat")}
                       </span>
                       <span
                         className={cn(
@@ -271,25 +280,27 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
 
                 <p className="text-[10px] text-muted-foreground/70 mt-3 pt-2 border-t border-border/30 flex items-center gap-1">
                   <Info className="h-3 w-3 shrink-0" />
-                  Métricas para calibración de volumen y sobrecarga.
+                  {pick(
+                    "Métricas para calibración de volumen y sobrecarga.",
+                    "Metrics for volume and progressive overload calibration.",
+                  )}
                 </p>
               </div>
 
-              {/* Tarjeta 2: Estilo de Vida y Fitness (AC2) */}
+              {/* Tarjeta 2: Estilo de Vida y Fitness */}
               <div className="rounded-xl border border-border/70 bg-card/40 p-4 flex flex-col justify-between hover:border-primary/30 transition-colors">
                 <div>
                   <div className="flex items-center gap-1.5 mb-3">
                     <Activity className="h-3.5 w-3.5 text-amber-400" />
                     <span className="text-[11px] uppercase tracking-wider font-semibold text-muted-foreground">
-                      Estilo de Vida & Fitness
+                      {pick("Estilo de Vida & Fitness", "Lifestyle & Fitness")}
                     </span>
                   </div>
 
                   <div className="space-y-2.5">
-                    {/* Nivel de actividad */}
                     <div>
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">
-                        Nivel de Actividad
+                        {pick("Nivel de Actividad", "Activity Level")}
                       </span>
                       <div className="flex items-center gap-2 flex-wrap">
                         <Badge
@@ -311,10 +322,9 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                       </div>
                     </div>
 
-                    {/* Experiencia en Fitness */}
                     <div>
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-1">
-                        Experiencia en Entrenamiento
+                        {pick("Experiencia en Entrenamiento", "Training Experience")}
                       </span>
                       <div className="flex items-center gap-2 flex-wrap">
                         <Badge
@@ -340,11 +350,14 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                 </div>
 
                 <p className="text-[10px] text-muted-foreground/70 mt-3 pt-2 border-t border-border/30">
-                  Referencia de progresión técnica y adaptación neuromuscular.
+                  {pick(
+                    "Referencia de progresión técnica y adaptación neuromuscular.",
+                    "Reference for technical progression and neuromuscular adaptation.",
+                  )}
                 </p>
               </div>
 
-              {/* Tarjeta 3: Salud y Antecedentes (AC3) */}
+              {/* Tarjeta 3: Salud y Antecedentes */}
               <div
                 className={cn(
                   "rounded-xl border bg-card/40 p-4 flex flex-col justify-between transition-colors",
@@ -362,18 +375,19 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                           hasHealthAlert ? "text-amber-400" : "text-rose-400",
                         )}
                       />
-                      Salud & Antecedentes
+                      {pick("Salud & Antecedentes", "Health & History")}
                     </span>
                     {hasHealthAlert && (
-                      <span className="text-[10px] text-amber-400/90 font-medium">Preventivo</span>
+                      <span className="text-[10px] text-amber-400/90 font-medium">
+                        {pick("Preventivo", "Preventive")}
+                      </span>
                     )}
                   </div>
 
                   <div className="space-y-2 text-xs">
-                    {/* Condiciones Médicas */}
                     <div>
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-0.5">
-                        Condiciones Médicas
+                        {pick("Condiciones Médicas", "Medical Conditions")}
                       </span>
                       {medicalConditions.hasValue ? (
                         <p className="text-foreground font-medium bg-background/50 border border-border/50 rounded-md p-1.5 text-[11px]">
@@ -386,10 +400,9 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                       )}
                     </div>
 
-                    {/* Alergias */}
                     <div>
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-0.5">
-                        Alergias
+                        {pick("Alergias", "Allergies")}
                       </span>
                       {allergies.hasValue ? (
                         <div className="flex flex-wrap gap-1 mt-0.5">
@@ -411,11 +424,10 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                       )}
                     </div>
 
-                    {/* Notas Generales */}
                     <div>
                       <span className="text-[10px] text-muted-foreground uppercase tracking-wider block mb-0.5 flex items-center gap-1">
                         <FileText className="h-3 w-3 text-muted-foreground/80" />
-                        Notas Generales
+                        {pick("Notas Generales", "General Notes")}
                       </span>
                       <p
                         className={cn(
@@ -433,7 +445,10 @@ export const StudentClinicalOverview: React.FC<StudentClinicalOverviewProps> = (
                 </div>
 
                 <p className="text-[10px] text-muted-foreground/70 mt-3 pt-2 border-t border-border/30">
-                  Antecedentes clínicos a considerar antes de cargar peso.
+                  {pick(
+                    "Antecedentes clínicos a considerar antes de cargar peso.",
+                    "Clinical background to consider before loading weight.",
+                  )}
                 </p>
               </div>
             </div>

@@ -14,6 +14,7 @@ import {
   PlayCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export interface ExerciseVideoSelectorProps {
   videoMode: "url" | "upload";
@@ -50,32 +51,37 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
   disabled = false,
   className,
 }) => {
+  const { t, pick } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
   const ytId = extractYoutubeId(videoUrl);
-  const isDirectVideo =
-    videoUrl.endsWith(".mp4") || videoUrl.endsWith(".webm") || videoUrl.endsWith(".mov");
 
   const handleFileValidation = (file: File): boolean => {
     setErrorMessage(null);
 
-    // Validar tipo de archivo
     const validExtensions = ["mp4", "webm", "mov"];
     const extension = file.name.split(".").pop()?.toLowerCase();
     const isValidType =
       file.type.startsWith("video/") || (extension && validExtensions.includes(extension));
 
     if (!isValidType) {
-      setErrorMessage("Solo se admiten archivos de video válidos (.mp4, .webm, .mov).");
+      setErrorMessage(
+        pick(
+          "Solo se admiten archivos de video válidos (.mp4, .webm, .mov).",
+          "Only valid video files are supported (.mp4, .webm, .mov).",
+        ),
+      );
       return false;
     }
 
-    // Validar tamaño máximo
     if (file.size > MAX_FILE_SIZE_BYTES) {
       setErrorMessage(
-        `El archivo supera el tamaño máximo permitido (${MAX_FILE_SIZE_MB}MB). Por favor selecciona un archivo más ligero o usa un enlace de YouTube.`,
+        pick(
+          `El archivo supera el tamaño máximo permitido (${MAX_FILE_SIZE_MB}MB). Por favor selecciona un archivo más ligero o usa un enlace de YouTube.`,
+          `File exceeds the maximum allowed size (${MAX_FILE_SIZE_MB}MB). Please pick a smaller file or use a YouTube link.`,
+        ),
       );
       return false;
     }
@@ -126,7 +132,10 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
       <div className="flex items-center justify-between">
         <Label className="text-[11px] uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
           <Video className="h-3.5 w-3.5 text-primary-glow" />
-          Video demostrativo <span className="text-[10px] text-muted-foreground/60 font-normal lowercase">(opcional)</span>
+          {t("exercises.fieldVideo")}{" "}
+          <span className="text-[10px] text-muted-foreground/60 font-normal lowercase">
+            ({t("common.optional").toLowerCase()})
+          </span>
         </Label>
       </div>
 
@@ -145,7 +154,7 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
             className="text-xs data-[state=active]:bg-primary/20 data-[state=active]:text-primary-glow data-[state=active]:shadow-none h-7 font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <Link2 className="h-3.5 w-3.5" />
-            Enlace Web
+            {pick("Enlace Web", "Web Link")}
           </TabsTrigger>
           <TabsTrigger
             value="upload"
@@ -153,11 +162,10 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
             className="text-xs data-[state=active]:bg-primary/20 data-[state=active]:text-primary-glow data-[state=active]:shadow-none h-7 font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <UploadCloud className="h-3.5 w-3.5" />
-            Subir Video
+            {pick("Subir Video", "Upload Video")}
           </TabsTrigger>
         </TabsList>
 
-        {/* Tab 1: Enlace URL */}
         <TabsContent value="url" className="space-y-2 pt-1">
           <div className="relative">
             <Input
@@ -166,7 +174,7 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
                 setErrorMessage(null);
                 onVideoUrlChange(e.target.value);
               }}
-              placeholder="https://www.youtube.com/watch?v=... o enlace directo"
+              placeholder={t("video.urlPlaceholder")}
               disabled={disabled || uploading}
               className="bg-background/60 border-border focus-visible:ring-primary/40 text-xs pr-8"
             />
@@ -176,19 +184,18 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
                 onClick={() => onVideoUrlChange("")}
                 disabled={disabled || uploading}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-                title="Limpiar enlace"
+                title={pick("Limpiar enlace", "Clear link")}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
 
-          {/* Vista previa miniatura de YouTube o URL */}
           {ytId && (
             <div className="relative rounded-lg overflow-hidden border border-border/80 bg-zinc-950 aspect-video max-h-36 group">
               <img
                 src={`https://img.youtube.com/vi/${ytId}/hqdefault.jpg`}
-                alt="Vista previa de YouTube"
+                alt={pick("Vista previa de YouTube", "YouTube preview")}
                 className="w-full h-full object-cover opacity-90 group-hover:opacity-100 transition-opacity"
               />
               <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
@@ -198,7 +205,7 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
               </div>
               <div className="absolute bottom-1.5 left-2 bg-black/70 backdrop-blur-sm text-[10px] text-emerald-400 font-medium px-2 py-0.5 rounded flex items-center gap-1 border border-emerald-500/30">
                 <CheckCircle2 className="h-3 w-3" />
-                Video de YouTube detectado
+                {pick("Video de YouTube detectado", "YouTube video detected")}
               </div>
             </div>
           )}
@@ -206,12 +213,14 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
           {videoUrl && !ytId && (
             <p className="text-[11px] text-muted-foreground/80 flex items-center gap-1">
               <CheckCircle2 className="h-3.5 w-3.5 text-sky-400 shrink-0" />
-              Se vinculará el enlace directo al ejercicio.
+              {pick(
+                "Se vinculará el enlace directo al ejercicio.",
+                "The direct link will be attached to the exercise.",
+              )}
             </p>
           )}
         </TabsContent>
 
-        {/* Tab 2: Subida de archivo a Cloudflare R2 */}
         <TabsContent value="upload" className="space-y-2 pt-1">
           <input
             ref={fileInputRef}
@@ -245,10 +254,16 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
               </div>
               <div>
                 <p className="text-xs font-medium text-foreground">
-                  Haz clic para seleccionar o arrastra un video
+                  {pick(
+                    "Haz clic para seleccionar o arrastra un video",
+                    "Click to select or drag a video",
+                  )}
                 </p>
                 <p className="text-[10px] text-muted-foreground mt-0.5">
-                  Formatos MP4 o WEBM (Máx. {MAX_FILE_SIZE_MB}MB) · Alojado en Cloudflare R2
+                  {pick(
+                    `Formatos MP4 o WEBM (Máx. ${MAX_FILE_SIZE_MB}MB) · Alojado en Cloudflare R2`,
+                    `MP4 or WEBM formats (Max ${MAX_FILE_SIZE_MB}MB) · Hosted on Cloudflare R2`,
+                  )}
                 </p>
               </div>
             </div>
@@ -260,7 +275,10 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
                     <FileVideo className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-foreground truncate max-w-[210px] sm:max-w-[260px]" title={selectedFile.name}>
+                    <p
+                      className="text-xs font-medium text-foreground truncate max-w-[210px] sm:max-w-[260px]"
+                      title={selectedFile.name}
+                    >
                       {selectedFile.name}
                     </p>
                     <p className="text-[10px] text-muted-foreground">
@@ -279,19 +297,18 @@ export const ExerciseVideoSelector: React.FC<ExerciseVideoSelectorProps> = ({
                       if (fileInputRef.current) fileInputRef.current.value = "";
                     }}
                     className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                    title="Quitar archivo"
+                    title={pick("Quitar archivo", "Remove file")}
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>
                 )}
               </div>
 
-              {/* Barra de progreso animada durante la subida a R2 */}
               {uploading && (
                 <div className="space-y-1 pt-1">
                   <div className="flex justify-between text-[10px] text-muted-foreground">
                     <span className="flex items-center gap-1 text-primary-glow font-medium">
-                      Subiendo a Cloudflare R2...
+                      {t("exercises.uploadingProgress")}
                     </span>
                     <span>{uploadProgress}%</span>
                   </div>

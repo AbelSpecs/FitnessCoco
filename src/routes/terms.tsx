@@ -1,43 +1,33 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
+import { Shield, FileText, Printer, ArrowLeft, Mail } from "lucide-react";
 import {
-  Shield,
-  FileText,
-  Printer,
-  ArrowLeft,
-  Mail,
-  CheckCircle,
-  ExternalLink,
-  HeartPulse,
-} from "lucide-react";
-import {
-  LEGAL_METADATA,
-  TERMS_OF_USE_SECTIONS,
-  PRIVACY_POLICY_SECTIONS,
+  getLegalMetadata,
+  getTermsOfUseSections,
+  getPrivacyPolicySections,
   LegalSection,
 } from "@/constants/legal";
 import { MedicalDisclaimerCard } from "@/components/legal/MedicalDisclaimerCard";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { translate, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
     meta: [
-      { title: "Términos y Condiciones & Política de Privacidad — PYROSFIT" },
-      {
-        name: "description",
-        content:
-          "Documentación legal oficial de PYROSFIT: Términos y Condiciones de Uso y Política de Privacidad para nuestra comunidad de Gente Fit.",
-      },
+      { title: translate("legal.metaTitle") },
+      { name: "description", content: translate("legal.metaDesc") },
     ],
   }),
   component: TermsPage,
 });
 
 function TermsPage() {
-  const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState<string>("terminos");
+  const { locale, t, pick } = useTranslation();
+  const meta = getLegalMetadata(locale);
+  const termsSections = getTermsOfUseSections(locale);
+  const privacySections = getPrivacyPolicySections(locale);
 
   const handlePrint = () => {
     window.print();
@@ -111,7 +101,7 @@ function TermsPage() {
               className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors py-1.5 px-2.5 rounded-lg border border-border/60 hover:bg-card/60"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span>Volver</span>
+              <span>{t("common.back")}</span>
             </Link>
             <div className="h-4 w-px bg-border hidden sm:block" />
             <Link to="/" className="flex items-center gap-2">
@@ -121,6 +111,7 @@ function TermsPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            <LanguageSwitcher variant="compact" />
             <Button
               variant="outline"
               size="sm"
@@ -128,11 +119,11 @@ function TermsPage() {
               className="text-xs h-8 gap-1.5"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Imprimir</span>
+              <span className="hidden sm:inline">{pick("Imprimir", "Print")}</span>
             </Button>
             <Link to="/login">
               <Button variant="hero" size="sm" className="text-xs h-8">
-                Iniciar Sesión
+                {t("auth.loginTitle")}
               </Button>
             </Link>
           </div>
@@ -145,19 +136,23 @@ function TermsPage() {
         <div className="mb-8 sm:mb-12 space-y-3 text-center sm:text-left">
           <div className="inline-flex items-center gap-2">
             <Badge variant="outline" className="border-primary/40 text-primary bg-primary/10">
-              Documentación Legal Oficial
+              {pick("Documentación Legal Oficial", "Official Legal Documentation")}
             </Badge>
             <Badge variant="outline" className="text-muted-foreground">
-              Vigencia: {LEGAL_METADATA.effectiveDate}
+              {t("legal.effectiveDate", { date: meta.effectiveDate })}
             </Badge>
           </div>
           <h1 className="font-display text-3xl sm:text-4xl md:text-5xl tracking-wide font-bold">
-            Términos y Condiciones & Política de Privacidad
+            {pick(
+              "Términos y Condiciones & Política de Privacidad",
+              "Terms & Conditions & Privacy Policy",
+            )}
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground max-w-3xl">
-            Regulaciones de acceso, derechos, deberes, exención de responsabilidad médica y
-            protección de datos de la plataforma {LEGAL_METADATA.appName} para nuestra comunidad de
-            Gente Fit.
+            {pick(
+              `Regulaciones de acceso, derechos, deberes, exención de responsabilidad médica y protección de datos de la plataforma ${meta.appName} para nuestra comunidad de Gente Fit.`,
+              `Access rules, user rights, responsibilities, medical disclaimer, and data protection for the ${meta.appName} platform and our Gente Fit community.`,
+            )}
           </p>
         </div>
 
@@ -166,7 +161,8 @@ function TermsPage() {
           <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
             <div className="rounded-xl border border-border bg-card/60 backdrop-blur-sm p-4 space-y-4">
               <h2 className="font-display text-sm uppercase tracking-widest text-muted-foreground font-semibold flex items-center gap-2">
-                <FileText className="h-4 w-4 text-primary" /> Índice de Contenidos
+                <FileText className="h-4 w-4 text-primary" />{" "}
+                {pick("Índice de Contenidos", "Table of Contents")}
               </h2>
 
               <div className="space-y-1 text-xs">
@@ -174,10 +170,10 @@ function TermsPage() {
                   href="#terminos-uso"
                   className="block font-medium text-foreground hover:text-primary transition-colors py-1 px-2 rounded hover:bg-card"
                 >
-                  1. Términos y Condiciones de Uso
+                  {pick("1. Términos y Condiciones de Uso", "1. Terms & Conditions of Use")}
                 </a>
                 <div className="pl-3 space-y-1 text-muted-foreground border-l border-border/60 ml-2">
-                  {TERMS_OF_USE_SECTIONS.map((s) => (
+                  {termsSections.map((s) => (
                     <a
                       key={s.id}
                       href={`#${s.id}`}
@@ -192,10 +188,10 @@ function TermsPage() {
                   href="#politica-privacidad"
                   className="block font-medium text-foreground hover:text-primary transition-colors py-1 px-2 rounded hover:bg-card mt-3"
                 >
-                  2. Política de Privacidad
+                  {pick("2. Política de Privacidad", "2. Privacy Policy")}
                 </a>
                 <div className="pl-3 space-y-1 text-muted-foreground border-l border-border/60 ml-2">
-                  {PRIVACY_POLICY_SECTIONS.map((s) => (
+                  {privacySections.map((s) => (
                     <a
                       key={s.id}
                       href={`#${s.id}`}
@@ -209,13 +205,15 @@ function TermsPage() {
 
               {/* Support Card */}
               <div className="pt-3 border-t border-border/60 text-xs space-y-2">
-                <p className="text-muted-foreground">¿Dudas o solicitudes de privacidad?</p>
+                <p className="text-muted-foreground">
+                  {pick("¿Dudas o solicitudes de privacidad?", "Privacy questions or requests?")}
+                </p>
                 <a
-                  href={`mailto:${LEGAL_METADATA.supportEmail}`}
+                  href={`mailto:${meta.supportEmail}`}
                   className="flex items-center gap-2 font-medium text-primary hover:underline"
                 >
                   <Mail className="h-3.5 w-3.5" />
-                  {LEGAL_METADATA.supportEmail}
+                  {meta.supportEmail}
                 </a>
               </div>
             </div>
@@ -227,34 +225,36 @@ function TermsPage() {
             <section id="terminos-uso" className="scroll-mt-24 space-y-5">
               <div className="border-b border-border/80 pb-3">
                 <h2 className="font-display text-2xl sm:text-3xl tracking-wide font-bold flex items-center gap-2.5">
-                  <span className="text-primary">1.</span> Términos y Condiciones de Uso
+                  <span className="text-primary">1.</span>{" "}
+                  {pick("Términos y Condiciones de Uso", "Terms & Conditions of Use")}
                 </h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Bienvenido a {LEGAL_METADATA.appName} (en adelante, la "Plataforma", la "Aplicación" o
-                  el "Servicio"). Estos Términos y Condiciones regulan el acceso y uso de nuestra
-                  aplicación móvil, sitio web (pyrosfit.com) y todos los servicios ofrecidos para
-                  nuestra comunidad de Gente Fit.
+                  {pick(
+                    `Bienvenido a ${meta.appName} (en adelante, la "Plataforma", la "Aplicación" o el "Servicio"). Estos Términos y Condiciones regulan el acceso y uso de nuestra aplicación móvil, sitio web (pyrosfit.com) y todos los servicios ofrecidos para nuestra comunidad de Gente Fit.`,
+                    `Welcome to ${meta.appName} (hereinafter, the "Platform", "Application", or "Service"). These Terms & Conditions govern access and use of our mobile app, website (pyrosfit.com), and all services offered to our Gente Fit community.`,
+                  )}
                 </p>
               </div>
 
-              <div className="space-y-4">{TERMS_OF_USE_SECTIONS.map(renderSection)}</div>
+              <div className="space-y-4">{termsSections.map(renderSection)}</div>
             </section>
 
             {/* SECCIÓN 2: Política de Privacidad */}
             <section id="politica-privacidad" className="scroll-mt-24 space-y-5">
               <div className="border-b border-border/80 pb-3">
                 <h2 className="font-display text-2xl sm:text-3xl tracking-wide font-bold flex items-center gap-2.5">
-                  <span className="text-primary">2.</span> Política de Privacidad
+                  <span className="text-primary">2.</span>{" "}
+                  {pick("Política de Privacidad", "Privacy Policy")}
                 </h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  En {LEGAL_METADATA.appName}, valoramos profundamente la privacidad de nuestra
-                  comunidad de Gente Fit. Esta Política de Privacidad describe cómo recopilamos,
-                  utilizamos, almacenamos y protegemos tu información personal al utilizar nuestra
-                  aplicación móvil y sitio web.
+                  {pick(
+                    `En ${meta.appName}, valoramos profundamente la privacidad de nuestra comunidad de Gente Fit. Esta Política de Privacidad describe cómo recopilamos, utilizamos, almacenamos y protegemos tu información personal al utilizar nuestra aplicación móvil y sitio web.`,
+                    `At ${meta.appName}, we deeply value the privacy of our Gente Fit community. This Privacy Policy describes how we collect, use, store, and protect your personal information when using our mobile app and website.`,
+                  )}
                 </p>
               </div>
 
-              <div className="space-y-4">{PRIVACY_POLICY_SECTIONS.map(renderSection)}</div>
+              <div className="space-y-4">{privacySections.map(renderSection)}</div>
             </section>
 
             {/* Bottom Contact and Acceptance Notice */}
@@ -263,22 +263,27 @@ function TermsPage() {
                 <Shield className="h-6 w-6" />
               </div>
               <h3 className="font-display text-xl tracking-wide font-semibold">
-                Compromiso PyrosFit con la Transparencia
+                {pick(
+                  "Compromiso PyrosFit con la Transparencia",
+                  "PyrosFit Commitment to Transparency",
+                )}
               </h3>
               <p className="text-xs sm:text-sm text-muted-foreground max-w-xl mx-auto leading-relaxed">
-                Nuestra misión es impulsarte a superar tus límites con seguridad, confianza y
-                estricto respeto a tu privacidad.
+                {pick(
+                  "Nuestra misión es impulsarte a superar tus límites con seguridad, confianza y estricto respeto a tu privacidad.",
+                  "Our mission is to empower you to push your limits safely, confidently, and with strict respect for your privacy.",
+                )}
               </p>
               <div className="pt-2 flex flex-wrap justify-center gap-3">
                 <Link to="/login">
                   <Button variant="hero" size="sm">
-                    Ir al Inicio de Sesión
+                    {t("auth.resetGoToLogin")}
                   </Button>
                 </Link>
-                <a href={`mailto:${LEGAL_METADATA.supportEmail}`}>
+                <a href={`mailto:${meta.supportEmail}`}>
                   <Button variant="outline" size="sm" className="gap-1.5">
                     <Mail className="h-3.5 w-3.5" />
-                    Contactar Soporte
+                    {pick("Contactar Soporte", "Contact Support")}
                   </Button>
                 </a>
               </div>
@@ -300,17 +305,17 @@ function TermsPage() {
             >
               GeekSolutions
             </a>
-            . Todos los derechos reservados.
+            . {pick("Todos los derechos reservados.", "All rights reserved.")}
           </p>
           <div className="flex items-center gap-4">
-            <span>Vigencia: {LEGAL_METADATA.effectiveDate}</span>
+            <span>{t("legal.effectiveDate", { date: meta.effectiveDate })}</span>
             <span>•</span>
             <Link to="/terms" className="hover:text-primary transition-colors">
-              Términos & Privacidad
+              {t("nav.termsAndPrivacy")}
             </Link>
             <span>•</span>
             <Link to="/support" className="hover:text-primary transition-colors">
-              Eliminación de Datos
+              {pick("Eliminación de Datos", "Data Deletion")}
             </Link>
           </div>
         </div>

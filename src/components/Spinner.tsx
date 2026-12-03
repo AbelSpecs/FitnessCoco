@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 type SpinnerSize = "xs" | "sm" | "md" | "lg" | "xl";
 const SIZE_MAP: Record<SpinnerSize, { box: string; ring: string; dot: string }> = {
@@ -15,6 +16,7 @@ export interface SpinnerProps {
   centered?: boolean;
 }
 export function Spinner({ size = "md", label, className, centered }: SpinnerProps) {
+  const { t } = useTranslation();
   const s = SIZE_MAP[size];
   return (
     <div
@@ -44,15 +46,16 @@ export function Spinner({ size = "md", label, className, centered }: SpinnerProp
           {label}
         </span>
       )}
-      <span className="sr-only">Cargando</span>
+      <span className="sr-only">{t("common.loading")}</span>
     </div>
   );
 }
 export function SpinnerInline({ className }: { className?: string }) {
+  const { t } = useTranslation();
   return (
     <span
       role="status"
-      aria-label="Cargando"
+      aria-label={t("common.loading")}
       className={cn(
         "inline-block h-4 w-4 rounded-full border-2 border-current/30 border-t-current animate-spin align-[-2px]",
         className,
@@ -62,12 +65,14 @@ export function SpinnerInline({ className }: { className?: string }) {
   );
 }
 export function SpinnerOverlay({
-  label = "Cargando",
+  label,
   blur = true,
 }: {
   label?: string;
   blur?: boolean;
 }) {
+  const { t } = useTranslation();
+  const effectiveLabel = label ?? t("common.loading");
   return (
     <div
       role="status"
@@ -80,9 +85,9 @@ export function SpinnerOverlay({
     >
       <div className="flex flex-col items-center gap-5 rounded-2xl border border-border bg-popover/90 px-8 py-7 shadow-elevated ring-1 ring-primary/20">
         <Spinner size="lg" />
-        {label && (
+        {effectiveLabel && (
           <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground font-display">
-            {label}
+            {effectiveLabel}
           </p>
         )}
       </div>

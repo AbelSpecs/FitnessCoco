@@ -1,12 +1,12 @@
 import * as React from "react";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
+import { format, type Locale } from "date-fns";
 import { CalendarIcon, X } from "lucide-react";
 import { DayPicker, type DateRange } from "react-day-picker";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useTranslation } from "@/i18n";
 type Mode = "single" | "range" | "multiple";
 type ValueByMode = {
   single: Date | undefined;
@@ -26,8 +26,8 @@ export type DatePickerProps<M extends Mode = "single"> = {
   placeholder?: string;
   /** Date format passed to date-fns/format. Defaults vary by mode. */
   dateFormat?: string;
-  /** Locale for formatting & calendar (defaults to Spanish) */
-  locale?: typeof es;
+  /** Locale for formatting & calendar (defaults to active app locale) */
+  locale?: Locale;
   /** Disable specific dates */
   disabled?: React.ComponentProps<typeof DayPicker>["disabled"];
   /** Show two months side by side */
@@ -62,7 +62,8 @@ function defaultLabel<M extends Mode>(
   mode: M,
   value: ValueByMode[M],
   fmt: string,
-  locale: typeof es,
+  locale: Locale,
+  multiLabel: (count: number) => string,
 ): string | null {
   if (mode === "single") {
     const d = value as Date | undefined;
@@ -77,16 +78,16 @@ function defaultLabel<M extends Mode>(
   const arr = value as Date[] | undefined;
   if (!arr || arr.length === 0) return null;
   if (arr.length === 1) return format(arr[0], fmt, { locale });
-  return `${arr.length} fechas seleccionadas`;
+  return multiLabel(arr.length);
 }
 export function DatePicker<M extends Mode = "single">({
   mode = "single" as M,
   value,
   defaultValue,
   onChange,
-  placeholder = "Selecciona una fecha",
+  placeholder,
   dateFormat,
-  locale = es,
+  locale,
   disabled,
   numberOfMonths = 1,
   clearable = true,
@@ -102,6 +103,9 @@ export function DatePicker<M extends Mode = "single">({
   endMonth,
   renderLabel,
 }: DatePickerProps<M>) {
+  const { t, pick, dateLocale } = useTranslation();
+  const effectiveLocale = locale ?? dateLocale;
+  const effectivePlaceholder = placeholder ?? t("datePicker.placeholder");
   const isControlled = value !== undefined;
   const [internal, setInternal] = React.useState<ValueByMode[M] | undefined>(defaultValue);
   const current = (isControlled ? value : internal) as ValueByMode[M];
@@ -114,7 +118,11 @@ export function DatePicker<M extends Mode = "single">({
     e.stopPropagation();
     handleChange(undefined as ValueByMode[M]);
   };
-  const label = renderLabel ? renderLabel(current) : defaultLabel(mode, current, fmt, locale);
+  const label = renderLabel
+    ? renderLabel(current)
+    : defaultLabel(mode, current, fmt, effectiveLocale, (count) =>
+        pick(`${count} fechas seleccionadas`, `${count} dates selected`),
+      );
   const hasValue =
     mode === "single"
       ? !!current
@@ -138,11 +146,11 @@ export function DatePicker<M extends Mode = "single">({
           )}
         >
           {!hideIcon && <CalendarIcon className="mr-2 h-4 w-4 text-primary-glow" />}
-          <span className="flex-1 truncate">{label ?? placeholder}</span>
+          <span className="flex-1 truncate">{label ?? effectivePlaceholder}</span>
           {clearable && hasValue && (
             <span
               role="button"
-              aria-label="Limpiar fecha"
+              aria-label={pick("Limpiar fecha", "Clear date")}
               onClick={clear}
               className="ml-2 inline-flex h-5 w-5 items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
             >
@@ -161,7 +169,7 @@ export function DatePicker<M extends Mode = "single">({
         {mode === "single" && (
           <Calendar
             mode="single"
-            locale={locale}
+            locale={effectiveLocale}
             selected={current as Date | undefined}
             onSelect={(d) => handleChange(d as ValueByMode[M])}
             disabled={disabled}
@@ -176,7 +184,7 @@ export function DatePicker<M extends Mode = "single">({
         {mode === "range" && (
           <Calendar
             mode="range"
-            locale={locale}
+            locale={effectiveLocale}
             selected={current as DateRange | undefined}
             onSelect={(r) => handleChange(r as ValueByMode[M])}
             disabled={disabled}
@@ -191,7 +199,7 @@ export function DatePicker<M extends Mode = "single">({
         {mode === "multiple" && (
           <Calendar
             mode="multiple"
-            locale={locale}
+            locale={effectiveLocale}
             selected={current as Date[] | undefined}
             onSelect={(d) => handleChange(d as ValueByMode[M])}
             disabled={disabled}

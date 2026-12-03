@@ -60,7 +60,6 @@ import {
   getDailyStudentExercisesByStudentIdAndDates,
 } from "@/services/routine.service";
 import { format, addDays, startOfWeek, subDays } from "date-fns";
-import { es } from "date-fns/locale";
 import { GetDailyStudentExerciseDto } from "@/dtos/exerciseDto";
 import { History } from "@/types/exercises";
 import {
@@ -83,14 +82,18 @@ import { Student, StudentInfo } from "@/types/user";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { isUserIndependent } from "@/utils/exerciseFilter";
+import { pickLocale, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — PyrosFit Training" },
+      { title: pickLocale("Dashboard — PyrosFit Training", "Dashboard — PyrosFit Training") },
       {
         name: "description",
-        content: "Tu centro de entrenamiento personal: rutina semanal, progreso y rachas.",
+        content: pickLocale(
+          "Tu centro de entrenamiento personal: rutina semanal, progreso y rachas.",
+          "Your personal training hub: weekly routine, progress, and streaks.",
+        ),
       },
     ],
   }),
@@ -262,13 +265,30 @@ const TIERS: Tier[] = [
   },
 ];
 
-const STUDENTS: StudentInfo[] = [
+function getTierLabel(min: number, pick: (es: string, en: string) => string): string {
+  switch (min) {
+    case 0:
+      return pick("Chispa de Esparta", "Spark of Sparta");
+    case 3:
+      return pick("Llama Olímpica", "Olympic Flame");
+    case 7:
+      return pick("Forja de Hefesto", "Forge of Hephaestus");
+    case 14:
+      return pick("Furia del Fénix", "Fury of the Phoenix");
+    case 30:
+      return pick("Fuego de los Titanes", "Fire of the Titans");
+    default:
+      return pick("Chispa de Esparta", "Spark of Sparta");
+  }
+}
+
+const getFallbackStudents = (pick: (es: string, en: string) => string): StudentInfo[] => [
   {
     studentId: "1",
     name: "Carlos Mendoza",
     initials: "CM",
     streak: 0,
-    lastWorkout: "Hace 5 días",
+    lastWorkout: pick("Hace 5 días", "5 days ago"),
     inactivity: 5,
     risk: "high",
   },
@@ -277,7 +297,7 @@ const STUDENTS: StudentInfo[] = [
     name: "Sofía Rodríguez",
     initials: "SR",
     streak: 2,
-    lastWorkout: "Hace 3 días",
+    lastWorkout: pick("Hace 3 días", "3 days ago"),
     inactivity: 3,
     risk: "medium",
   },
@@ -286,7 +306,7 @@ const STUDENTS: StudentInfo[] = [
     name: "María Gómez",
     initials: "MG",
     streak: 14,
-    lastWorkout: "Ayer",
+    lastWorkout: pick("Ayer", "Yesterday"),
     inactivity: 1,
     risk: "low",
   },
@@ -295,7 +315,7 @@ const STUDENTS: StudentInfo[] = [
     name: "Julián Ferrer",
     initials: "JF",
     streak: 0,
-    lastWorkout: "Hace 8 días",
+    lastWorkout: pick("Hace 8 días", "8 days ago"),
     inactivity: 8,
     risk: "high",
   },
@@ -304,7 +324,7 @@ const STUDENTS: StudentInfo[] = [
     name: "Lucía Ibarra",
     initials: "LI",
     streak: 6,
-    lastWorkout: "Hoy",
+    lastWorkout: pick("Hoy", "Today"),
     inactivity: 0,
     risk: "low",
   },
@@ -313,21 +333,30 @@ const STUDENTS: StudentInfo[] = [
     name: "Diego Salas",
     initials: "DS",
     streak: 1,
-    lastWorkout: "Hace 3 días",
+    lastWorkout: pick("Hace 3 días", "3 days ago"),
     inactivity: 3,
     risk: "medium",
   },
 ];
 
-const RISK_META = {
-  high: {
-    label: "Riesgo Alto",
-    dot: "🔴",
-    cls: "bg-destructive/15 text-destructive ring-destructive/40",
-  },
-  medium: { label: "Riesgo Medio", dot: "🟡", cls: "bg-warning/15 text-warning ring-warning/40" },
-  low: { label: "Normal", dot: "🟢", cls: "bg-success/15 text-success ring-success/40" },
-} as const;
+const getRiskMeta = (pick: (es: string, en: string) => string) =>
+  ({
+    high: {
+      label: pick("Riesgo Alto", "High Risk"),
+      dot: "🔴",
+      cls: "bg-destructive/15 text-destructive ring-destructive/40",
+    },
+    medium: {
+      label: pick("Riesgo Medio", "Medium Risk"),
+      dot: "🟡",
+      cls: "bg-warning/15 text-warning ring-warning/40",
+    },
+    low: {
+      label: "Normal",
+      dot: "🟢",
+      cls: "bg-success/15 text-success ring-success/40",
+    },
+  }) as const;
 
 const tierFor = (streak: number) => [...TIERS].reverse().find((t) => streak >= t.min) ?? TIERS[0];
 
@@ -344,6 +373,7 @@ function PrMedal({
   tier: { orb: string; glow: string; text: string; ring: string };
   onChange: () => void;
 }) {
+  const { pick } = useTranslation();
   const R = 34;
   const C = 2 * Math.PI * R;
   // const arc = C / 3 - 8; // hueco entre líneas
@@ -356,7 +386,7 @@ function PrMedal({
     >
       {prMedalInfo && (
         <span className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-full font-display text-sm leading-none text-amber-500 whitespace-nowrap animate-float-up">
-          Peso Máx
+          {pick("Peso Máx", "Max Weight")}
         </span>
       )}
       <svg viewBox="0 0 80 80" className="absolute inset-0 h-full w-full -rotate-90">
@@ -397,6 +427,8 @@ function PrMedal({
 }
 
 function Dashboard() {
+  const { t, pick, locale, dateLocale } = useTranslation();
+  const riskMeta = useMemo(() => getRiskMeta(pick), [pick]);
   const today = new Date().getDay();
   const todayIndex = today === 0 ? 6 : today - 1;
   const todayPlan = weekPlan[todayIndex];
@@ -436,7 +468,7 @@ function Dashboard() {
     if (!target || !message.trim() || isSendingMotivation) return;
     try {
       setIsSendingMotivation(true);
-      const coachFullName = user?.firstName?.trim() || "Tu Coach";
+      const coachFullName = user?.firstName?.trim() || pick("Tu Coach", "Your Coach");
 
       await sendStudentMotivation(Number(target.studentId), {
         message: message.trim(),
@@ -444,16 +476,22 @@ function Dashboard() {
       });
 
       notify.created(
-        "Mensaje enviado",
-        `Notificación motivacional enviada a ${target.name} exitosamente.`,
+        pick("Mensaje enviado", "Message sent"),
+        pick(
+          `Notificación motivacional enviada a ${target.name} exitosamente.`,
+          `Motivational notification sent to ${target.name} successfully.`,
+        ),
       );
       setMessage("");
       setTarget(null);
     } catch (error) {
       console.error("Error al enviar mensaje motivacional:", error);
       notify.error(
-        "Error al enviar",
-        "No se pudo transmitir el mensaje motivacional. Intenta nuevamente.",
+        pick("Error al enviar", "Send error"),
+        pick(
+          "No se pudo transmitir el mensaje motivacional. Intenta nuevamente.",
+          "Could not send the motivational message. Please try again.",
+        ),
       );
     } finally {
       setIsSendingMotivation(false);
@@ -466,13 +504,22 @@ function Dashboard() {
       setUsingShield(true);
       await useFreezeShield(user.studentId);
       setShields((prev) => Math.max(0, prev - 1));
-      notify.success("¡Escudo de Hielo activado!", "Tu racha está protegida ante inactividad 🛡️❄️");
+      notify.success(
+        pick("¡Escudo de Hielo activado!", "Freeze Shield activated!"),
+        pick(
+          "Tu racha está protegida ante inactividad 🛡️❄️",
+          "Your streak is protected against inactivity 🛡️❄️",
+        ),
+      );
       setShieldModalOpen(false);
     } catch (error) {
       console.error("Error al usar escudo congelador:", error);
       notify.error(
-        "Error al activar escudo",
-        "No se pudo usar el escudo de hielo. Intenta nuevamente.",
+        pick("Error al activar escudo", "Shield activation error"),
+        pick(
+          "No se pudo usar el escudo de hielo. Intenta nuevamente.",
+          "Could not activate the freeze shield. Please try again.",
+        ),
       );
     } finally {
       setUsingShield(false);
@@ -506,7 +553,7 @@ function Dashboard() {
 
   useEffect(() => {
     setHistory(combinedHistoryMapper(streakHistoryLogs, lastCompletedExercises));
-  }, [streakHistoryLogs, lastCompletedExercises]);
+  }, [streakHistoryLogs, lastCompletedExercises, locale]);
 
   const studentsNumber = useMemo(
     () => (studentListData ? countActiveClients(studentListData) : 0),
@@ -522,12 +569,12 @@ function Dashboard() {
   const dailyExercisesNum = useMemo(() => dailyExercises?.length || 0, [dailyExercises]);
 
   const dailyFocus = useMemo(() => {
-    if (!dailyExercises || dailyExercises.length === 0) return todayPlan.focus;
+    if (!dailyExercises || dailyExercises.length === 0) return pick("Descanso", "Rest");
     const groups = Array.from(
       new Set((dailyExercises as any).map((ex: any) => ex.muscleGroupName).filter(Boolean)),
     );
     return groups.length > 0 ? groups.join(", ") : todayPlan.focus;
-  }, [dailyExercises, todayPlan.focus]);
+  }, [dailyExercises, todayPlan.focus, pick]);
 
   const weekRoutineDays = useMemo(() => {
     if (!weeklyExercises) return [];
@@ -536,8 +583,8 @@ function Dashboard() {
     return Array.from({ length: 7 }, (_, i) => {
       const currentDayDate = addDays(todayDate, i);
       const dateString = format(currentDayDate, "yyyy-MM-dd");
-      const dayName = format(currentDayDate, "EEEE", { locale: es });
-      const dayShort = format(currentDayDate, "eeeeee", { locale: es });
+      const dayName = format(currentDayDate, "EEEE", { locale: dateLocale });
+      const dayShort = format(currentDayDate, "eeeeee", { locale: dateLocale });
 
       const dayExercises = weeklyExercises.filter(
         (ex: GetDailyStudentExerciseDto) => ex.scheduledDate.split("T")[0] === dateString,
@@ -548,11 +595,11 @@ function Dashboard() {
         day: dayName.charAt(0).toUpperCase() + dayName.slice(1),
         short: dayShort.charAt(0).toUpperCase(),
         rest: dayExercises.length === 0,
-        focus: dayExercises.length > 0 ? dayExercises[0].muscleGroupName : "Descanso",
+        focus: dayExercises.length > 0 ? dayExercises[0].muscleGroupName : pick("Descanso", "Rest"),
         isToday: i === 0,
       };
     });
-  }, [weeklyExercises]);
+  }, [weeklyExercises, dateLocale, pick]);
 
   const tier = tierFor(streak);
   const next = nextTierFor(streak);
@@ -562,8 +609,8 @@ function Dashboard() {
     if (riskRadarStudents && riskRadarStudents.length > 0) {
       return riskRadarStudentsMapper(riskRadarStudents);
     }
-    return STUDENTS;
-  }, [riskRadarStudents]);
+    return getFallbackStudents(pick);
+  }, [riskRadarStudents, locale, pick]);
 
   const kpiTotalStudents = useMemo(() => {
     if (studentListData && studentListData.length > 0) {
@@ -594,8 +641,12 @@ function Dashboard() {
 
   const openContact = (s: StudentInfo) => {
     setTarget(s);
+    const firstName = s.name.split(" ")[0];
     setMessage(
-      `¡Hola ${s.name.split(" ")[0]}! Notamos que hace ${s.inactivity} días que no entrenás. ¿Coordinamos tu próxima sesión? 💪🔥`,
+      pick(
+        `¡Hola ${firstName}! Notamos que hace ${s.inactivity} días que no entrenas. ¿Coordinamos tu próxima sesión? 💪🔥`,
+        `Hi ${firstName}! We noticed it has been ${s.inactivity} days since your last workout. Shall we schedule your next session? 💪🔥`,
+      ),
     );
   };
 
@@ -625,7 +676,7 @@ function Dashboard() {
               </div>
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted-foreground">¡Hola,</p>
+              <p className="text-xs text-muted-foreground">{pick("¡Hola,", "Hi,")}</p>
               <p className="font-display text-2xl leading-none tracking-wide">{user?.firstName}!</p>
               {/* barra fina debajo del nombre */}
               {/* <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-background/60 ring-1 ring-border">
@@ -669,14 +720,19 @@ function Dashboard() {
                     boxShadow: `inset 0 0 0 1px ${tier.ring}`,
                   }}
                 >
-                  {tier.label}
+                  {getTierLabel(tier.min, pick)}
                 </span>
               </div>
               <div className="flex justify-between items-center gap-4">
                 <div>
                   <p className="text-sm sm:text-base text-muted-foreground max-w-md mb-5 sm:mb-6">
-                    Hoy te toca <strong className="text-foreground">{dailyFocus}</strong>·{" "}
-                    {dailyExercisesNum} ejercicios.
+                    {pick("Hoy te toca", "Today's focus:")}{" "}
+                    <strong className="text-foreground">{dailyFocus}</strong> ·{" "}
+                    {dailyExercisesNum}{" "}
+                    {dailyExercisesNum === 1
+                      ? pick("ejercicio", "exercise")
+                      : pick("ejercicios", "exercises")}
+                    .
                     {/* {dailyDuration} min · */}
                   </p>
                   <div className="mt-3 flex items-center gap-4">
@@ -692,7 +748,9 @@ function Dashboard() {
                     </div>
                     <div>
                       <p className="font-display text-5xl leading-none">{streak}</p>
-                      <p className="text-sm text-muted-foreground">Días Seguidos</p>
+                      <p className="text-sm text-muted-foreground">
+                        {pick("Días Seguidos", "Day Streak")}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -715,14 +773,24 @@ function Dashboard() {
                   <Shield className="h-5 w-5 text-primary-glow" />
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-semibold">Escudos de Hielo 🛡️</p>
+                  <p className="text-sm font-semibold">
+                    {pick("Escudos de Hielo 🛡️", "Freeze Shields 🛡️")}
+                  </p>
                   <p className="text-xs text-muted-foreground">
                     {shields > 0
-                      ? "Protegen tu racha ante un día de inactividad"
-                      : "No tienes escudos disponibles en este momento"}
+                      ? pick(
+                          "Protegen tu racha ante un día de inactividad",
+                          "Protect your streak from a missed workout day",
+                        )
+                      : pick(
+                          "No tienes escudos disponibles en este momento",
+                          "You have no freeze shields available right now",
+                        )}
                   </p>
                 </div>
-                <span className="font-display text-lg text-primary-glow">{shields} disp.</span>
+                <span className="font-display text-lg text-primary-glow">
+                  {shields} {pick("disp.", "avail.")}
+                </span>
               </button>
 
               {/* barra de experiencia por hitos */}
@@ -738,22 +806,22 @@ function Dashboard() {
                   />
 
                   <div className="absolute inset-x-0 top-1/2 flex -translate-y-1/3 items-center justify-between">
-                    {TIERS.map((t, i) => {
-                      const reached = streak >= t.min;
+                    {TIERS.map((tierItem, i) => {
+                      const reached = streak >= tierItem.min;
                       const size = 32 + i * 7;
                       const flame = 20 + i * 2.5;
                       return (
-                        <div key={t.min} className="flex flex-col items-center">
+                        <div key={tierItem.min} className="flex flex-col items-center">
                           <div
                             className="flex mb-2 sm:mb-0 items-center justify-center rounded-full border transition-all duration-500"
                             style={{
                               width: size,
                               height: size,
                               backgroundImage: reached
-                                ? t.orb
+                                ? tierItem.orb
                                 : "linear-gradient(135deg, oklch(0.2 0.01 60), oklch(0.16 0.01 60))",
-                              boxShadow: reached ? t.glow : "none",
-                              borderColor: reached ? t.ring : "var(--color-border)",
+                              boxShadow: reached ? tierItem.glow : "none",
+                              borderColor: reached ? tierItem.ring : "var(--color-border)",
                             }}
                           >
                             <Flame
@@ -770,17 +838,17 @@ function Dashboard() {
                           <span
                             className="hidden sm:block mt-1 text-[9px] font-semibold uppercase tracking-wider transition-colors duration-500 "
                             style={{
-                              color: reached ? t.text : "var(--color-muted-foreground)",
+                              color: reached ? tierItem.text : "var(--color-muted-foreground)",
                               opacity: reached ? 1 : 0.35,
                             }}
                           >
-                            {t.label}
+                            {getTierLabel(tierItem.min, pick)}
                           </span>
                           <span
                             className="text-[9px] text-muted-foreground"
                             style={{ opacity: reached ? 1 : 0.5 }}
                           >
-                            {t.min === 0 ? "1d" : `${t.min}d`}
+                            {tierItem.min === 0 ? "1d" : `${tierItem.min}d`}
                           </span>
                         </div>
                       );
@@ -790,8 +858,14 @@ function Dashboard() {
 
                 <p className="mt-14 text-center text-xs text-muted-foreground">
                   {next
-                    ? `${next.min - streak} días para ${next.label} · ${Math.round(progress)}%`
-                    : `Nivel máximo: ${TIERS[TIERS.length - 1].label} 🔥`}
+                    ? pick(
+                        `${next.min - streak} días para ${getTierLabel(next.min, pick)} · ${Math.round(progress)}%`,
+                        `${next.min - streak} days to ${getTierLabel(next.min, pick)} · ${Math.round(progress)}%`,
+                      )
+                    : pick(
+                        `Nivel máximo: ${getTierLabel(TIERS[TIERS.length - 1].min, pick)} 🔥`,
+                        `Max level: ${getTierLabel(TIERS[TIERS.length - 1].min, pick)} 🔥`,
+                      )}
                 </p>
               </div>
             </div>
@@ -814,18 +888,22 @@ function Dashboard() {
                 dayId: format(new Date(), "yyyy-MM-dd"),
               }}
             >
-              {completed ? "Rutina completada ✅" : "Completar Rutina de Hoy 💪"}
+              {completed
+                ? pick("Rutina completada ✅", "Workout completed ✅")
+                : pick("Completar Rutina de Hoy 💪", "Complete Today's Workout 💪")}
             </Link>
           </Button>
 
           {/* actividad reciente */}
           <div className="mt-4">
             <p className="mb-2 text-xs uppercase tracking-widest text-muted-foreground">
-              Actividad reciente
+              {pick("Actividad reciente", "Recent activity")}
             </p>
             {history.length === 0 ? (
               <Card className="border-border bg-gradient-card p-4 text-center">
-                <p className="text-sm text-muted-foreground">No existen actividades recientes</p>
+                <p className="text-sm text-muted-foreground">
+                  {pick("No existen actividades recientes", "No recent activity yet")}
+                </p>
               </Card>
             ) : (
               <div className="space-y-2">
@@ -854,8 +932,10 @@ function Dashboard() {
           </div>
 
           <Card className="bg-gradient-card border-border mt-6 p-6">
-            <p className="text-xs uppercase tracking-widest text-muted-foreground">Esta semana</p>
-            <h2 className="font-display text-3xl mb-4">Plan</h2>
+            <p className="text-xs uppercase tracking-widest text-muted-foreground">
+              {pick("Esta semana", "This week")}
+            </p>
+            <h2 className="font-display text-3xl mb-4">{pick("Plan", "Plan")}</h2>
             <div className="space-y-3">
               {weekRoutineDays.map((d) => {
                 return (
@@ -893,17 +973,23 @@ function Dashboard() {
                   <Flame className="h-10 w-10 animate-bounce text-primary-foreground" />
                 </div>
                 <DialogTitle className="font-display text-3xl tracking-wide">
-                  ¡Racha Incrementada a {streak} días! 🔥
+                  {pick(
+                    `¡Racha Incrementada a ${streak} días! 🔥`,
+                    `Streak Increased to ${streak} Days! 🔥`,
+                  )}
                 </DialogTitle>
                 <DialogDescription>
-                  Seguís encendido, {user?.firstName}. Manten el fuego mañana también.
+                  {pick(
+                    `Sigues encendido, ${user?.firstName}. Mantén el fuego mañana también.`,
+                    `You're on fire, ${user?.firstName}. Keep the flame alive tomorrow too.`,
+                  )}
                 </DialogDescription>
               </DialogHeader>
               <Button
                 onClick={() => setCelebrate(false)}
                 className="w-full bg-gradient-primary text-primary-foreground shadow-glow hover:brightness-110"
               >
-                <PartyPopper className="h-4 w-4" /> ¡Vamos!
+                <PartyPopper className="h-4 w-4" /> {pick("¡Vamos!", "Let's go!")}
               </Button>
             </DialogContent>
           </Dialog>
@@ -916,23 +1002,37 @@ function Dashboard() {
                   <Shield className="h-8 w-8 text-cyan-400 animate-pulse" />
                 </div>
                 <DialogTitle className="font-display text-2xl tracking-wide">
-                  Escudos de Hielo 🛡️❄️
+                  {pick("Escudos de Hielo 🛡️❄️", "Freeze Shields 🛡️❄️")}
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground mt-2">
                   {shields > 0 ? (
-                    <>
-                      Tienes{" "}
-                      <strong className="text-foreground">
-                        {shields} {shields === 1 ? "escudo disponible" : "escudos disponibles"}
-                      </strong>
-                      . Al activar un escudo, tu racha de{" "}
-                      <strong className="text-foreground">{streak} días</strong> no se romperá si
-                      hoy o mañana no puedes entrenar.
-                    </>
+                    locale === "en" ? (
+                      <>
+                        You have{" "}
+                        <strong className="text-foreground">
+                          {shields} {shields === 1 ? "shield available" : "shields available"}
+                        </strong>
+                        . Activating a shield keeps your{" "}
+                        <strong className="text-foreground">{streak}-day</strong> streak safe if
+                        you can't train today or tomorrow.
+                      </>
+                    ) : (
+                      <>
+                        Tienes{" "}
+                        <strong className="text-foreground">
+                          {shields} {shields === 1 ? "escudo disponible" : "escudos disponibles"}
+                        </strong>
+                        . Al activar un escudo, tu racha de{" "}
+                        <strong className="text-foreground">{streak} días</strong> no se romperá si
+                        hoy o mañana no puedes entrenar.
+                      </>
+                    )
                   ) : (
                     <>
-                      No te quedan escudos disponibles. Sigue entrenando y alcanzando nuevos hitos
-                      de racha para desbloquear más escudos.
+                      {pick(
+                        "No te quedan escudos disponibles. Sigue entrenando y alcanzando nuevos hitos de racha para desbloquear más escudos.",
+                        "You have no freeze shields left. Keep training and reaching new streak milestones to unlock more shields.",
+                      )}
                     </>
                   )}
                 </DialogDescription>
@@ -946,14 +1046,16 @@ function Dashboard() {
                       disabled={usingShield}
                       className="w-full sm:w-auto"
                     >
-                      Cancelar
+                      {t("common.cancel")}
                     </Button>
                     <Button
                       onClick={handleUseShield}
                       disabled={usingShield}
                       className="w-full sm:w-auto bg-gradient-primary text-primary-foreground shadow-glow hover:brightness-110"
                     >
-                      {usingShield ? "Activando..." : "Activar Escudo 🛡️"}
+                      {usingShield
+                        ? pick("Activando...", "Activating...")
+                        : pick("Activar Escudo 🛡️", "Activate Shield 🛡️")}
                     </Button>
                   </>
                 ) : (
@@ -961,7 +1063,7 @@ function Dashboard() {
                     onClick={() => setShieldModalOpen(false)}
                     className="w-full bg-gradient-primary text-primary-foreground shadow-glow"
                   >
-                    Entendido
+                    {pick("Entendido", "Got it")}
                   </Button>
                 )}
               </DialogFooter>
@@ -971,12 +1073,17 @@ function Dashboard() {
       ) : (
         <div className="space-y-6">
           <div>
-            <p className="text-xs uppercase tracking-[0.3em] text-primary-glow">Panel del Coach</p>
+            <p className="text-xs uppercase tracking-[0.3em] text-primary-glow">
+              {pick("Panel del Coach", "Coach Dashboard")}
+            </p>
             <h1 className="font-display text-4xl tracking-wide sm:text-5xl">
-              Radar de Riesgo de Abandono
+              {pick("Radar de Riesgo de Abandono", "Churn Risk Radar")}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Detecta alumnos en riesgo de abandono antes de perderlos.
+              {pick(
+                "Detecta alumnos en riesgo de abandono antes de perderlos.",
+                "Spot students at risk of dropping off before losing them.",
+              )}
             </p>
           </div>
 
@@ -984,21 +1091,21 @@ function Dashboard() {
           <div className="grid gap-4 sm:grid-cols-3">
             <Kpi
               icon={Users}
-              label="Alumnos asignados"
+              label={pick("Alumnos asignados", "Assigned students")}
               value={kpiTotalStudents}
-              hint="en seguimiento"
+              hint={pick("en seguimiento", "tracked")}
             />
             <Kpi
               icon={TrendingUp}
-              label="Racha promedio"
+              label={pick("Racha promedio", "Average streak")}
               value={kpiAverageStreak}
-              hint="días por alumno"
+              hint={pick("días por alumno", "days per student")}
             />
             <Kpi
               icon={AlertTriangle}
-              label="Riesgo alto"
+              label={pick("Riesgo alto", "High risk")}
               value={kpiHighRiskCount}
-              hint="requieren contacto"
+              hint={pick("requieren contacto", "need follow-up")}
               danger={Number(kpiHighRiskCount) > 0}
             />
           </div>
@@ -1011,16 +1118,16 @@ function Dashboard() {
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar alumno..."
+                  placeholder={pick("Buscar alumno...", "Search student...")}
                   className="pl-9"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
                 {(
                   [
-                    ["all", "Todos"],
-                    ["high", "🔴 Alto Riesgo"],
-                    ["medium", "🟡 Medio Riesgo"],
+                    ["all", pick("Todos", "All")],
+                    ["high", pick("🔴 Alto Riesgo", "🔴 High Risk")],
+                    ["medium", pick("🟡 Medio Riesgo", "🟡 Medium Risk")],
                     ["low", "🟢 Normal"],
                   ] as const
                 ).map(([key, label]) => (
@@ -1043,17 +1150,19 @@ function Dashboard() {
               <table className="w-full min-w-[820px] border-collapse text-sm">
                 <thead>
                   <tr className="text-left text-[11px] uppercase tracking-widest text-muted-foreground">
-                    <th className="pb-3 font-medium">Alumno</th>
-                    <th className="pb-3 font-medium">Racha actual</th>
-                    <th className="pb-3 font-medium">Último entrenamiento</th>
-                    <th className="pb-3 font-medium">Inactividad</th>
-                    <th className="pb-3 font-medium">Riesgo</th>
-                    <th className="pb-3 text-right font-medium">Acción</th>
+                    <th className="pb-3 font-medium">{pick("Alumno", "Student")}</th>
+                    <th className="pb-3 font-medium">{pick("Racha actual", "Current streak")}</th>
+                    <th className="pb-3 font-medium">
+                      {pick("Último entrenamiento", "Last workout")}
+                    </th>
+                    <th className="pb-3 font-medium">{pick("Inactividad", "Inactivity")}</th>
+                    <th className="pb-3 font-medium">{pick("Riesgo", "Risk")}</th>
+                    <th className="pb-3 text-right font-medium">{pick("Acción", "Action")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((s) => {
-                    const meta = RISK_META[s.risk ?? "low"];
+                    const meta = riskMeta[s.risk ?? "low"];
                     return (
                       <tr
                         key={s.studentId}
@@ -1075,7 +1184,9 @@ function Dashboard() {
                               }`}
                             />
                             <span className="font-display text-lg">{s.streak}</span>
-                            <span className="text-xs text-muted-foreground">días</span>
+                            <span className="text-xs text-muted-foreground">
+                              {pick("días", "days")}
+                            </span>
                           </span>
                         </td>
                         <td className="py-3.5 text-muted-foreground">{s.lastWorkout}</td>
@@ -1114,7 +1225,7 @@ function Dashboard() {
                                 : ""
                             }
                           >
-                            <MessageCircle className="h-4 w-4" /> Contactar
+                            <MessageCircle className="h-4 w-4" /> {pick("Contactar", "Contact")}
                           </Button>
                         </td>
                       </tr>
@@ -1123,7 +1234,7 @@ function Dashboard() {
                   {rows.length === 0 && (
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-muted-foreground">
-                        Sin resultados para esta búsqueda.
+                        {pick("Sin resultados para esta búsqueda.", "No results for this search.")}
                       </td>
                     </tr>
                   )}
@@ -1144,11 +1255,14 @@ function Dashboard() {
             <DialogContent className="border-border bg-gradient-card sm:max-w-md">
               <DialogHeader>
                 <DialogTitle className="font-display text-2xl tracking-wide">
-                  Mensaje de motivación
+                  {pick("Mensaje de motivación", "Motivational message")}
                 </DialogTitle>
                 <DialogDescription>
                   {target
-                    ? `Enviar a ${target.name} · ${target.lastWorkout?.toLowerCase() ?? "Hoy"}`
+                    ? pick(
+                        `Enviar a ${target.name} · ${target.lastWorkout?.toLowerCase() ?? "hoy"}`,
+                        `Send to ${target.name} · ${target.lastWorkout?.toLowerCase() ?? "today"}`,
+                      )
                     : ""}
                 </DialogDescription>
               </DialogHeader>
@@ -1169,7 +1283,7 @@ function Dashboard() {
                   }}
                   disabled={isSendingMotivation}
                 >
-                  Cancelar
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   onClick={handleSendMotivation}
@@ -1178,11 +1292,13 @@ function Dashboard() {
                 >
                   {isSendingMotivation ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Enviando...
+                      <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />{" "}
+                      {pick("Enviando...", "Sending...")}
                     </>
                   ) : (
                     <>
-                      <Send className="h-4 w-4 mr-1.5" aria-hidden="true" /> Enviar
+                      <Send className="h-4 w-4 mr-1.5" aria-hidden="true" />{" "}
+                      {pick("Enviar", "Send")}
                     </>
                   )}
                 </Button>

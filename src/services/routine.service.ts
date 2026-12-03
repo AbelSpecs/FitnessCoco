@@ -57,9 +57,14 @@ export const getExercise = async (id: number): Promise<GetExerciseDto> => {
   }
 };
 
-export const getExerciseByMuscleGroupId = async (id: number): Promise<GetExerciseDto[]> => {
+export const getExerciseByMuscleGroupId = async (
+  id: number,
+  coachId?: number | null,
+): Promise<GetExerciseDto[]> => {
   try {
-    const response = await api.get(`/Exercises/muscle-group/${id}`);
+    const response = await api.get(`/Exercises/muscle-group/${id}`, {
+      params: coachId && coachId > 0 ? { coachId } : undefined,
+    });
     const { data } = response.data;
 
     return data;

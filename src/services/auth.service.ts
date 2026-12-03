@@ -6,11 +6,17 @@ import {
   RegisterCredentials,
   ResetPasswordPayload,
 } from "@/types/auth";
+import { useLocaleStore } from "@/store/localeStore";
 import api from "./api";
 
 export const register = async (credentials: RegisterCredentials) => {
   try {
-    const response = await api.post("/Users/RegisterUser", credentials);
+    const preferredLanguage =
+      credentials.preferredLanguage || useLocaleStore.getState().locale || "es";
+    const response = await api.post("/Users/RegisterUser", {
+      ...credentials,
+      preferredLanguage,
+    });
 
     const data = response.data?.data !== undefined ? response.data.data : response.data;
 

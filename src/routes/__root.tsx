@@ -9,24 +9,24 @@ import {
 } from "@tanstack/react-router";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { isAxiosError } from "axios";
+import { useTranslation } from "@/i18n";
 
 //import appCss from "../styles.css?url";
 
 function NotFoundComponent() {
+  const { t } = useTranslation();
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">{t("errors.notFoundTitle")}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t("errors.notFoundDesc")}</p>
         <div className="mt-6">
           <Link
             to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Go home
+            {t("errors.goHome")}
           </Link>
         </div>
       </div>
@@ -36,6 +36,7 @@ function NotFoundComponent() {
 
 function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   const router = useRouter();
+  const { t } = useTranslation();
 
   const isUnauthorized =
     error.message?.includes("401") ||
@@ -54,22 +55,11 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
         </div>
 
         <h1 className="font-display text-2xl sm:text-3xl tracking-wide text-foreground font-semibold">
-          Un error ha ocurrido
+          {t("errors.genericTitle")}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground max-w-xs">
-          No pudimos conectar con el servidor de PyrosFit. Por favor, intenta de nuevo.
+          {t("errors.genericDesc")}
         </p>
-
-        {/* {import.meta.env.DEV && error.message && (
-          <div className="mt-4 w-full text-left">
-            <p className="text-[10px] uppercase tracking-widest text-muted-foreground mb-1 font-mono">
-              Logs de desarrollo:
-            </p>
-            <pre className="max-h-32 w-full overflow-auto rounded-xl bg-muted/60 border border-border p-3 font-mono text-xs text-destructive/90 backdrop-blur-sm">
-              {error.message}
-            </pre>
-          </div>
-        )} */}
 
         <button
           onClick={() => {
@@ -79,7 +69,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
           className="mt-6 w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-primary px-8 py-3 text-sm font-semibold text-primary-foreground shadow-glow transition-all hover:brightness-110 active:scale-[0.98] cursor-pointer"
         >
           <RotateCcw className="h-4 w-4" />
-          Reintentar conexión
+          {t("errors.retryConnection")}
         </button>
       </div>
     </div>
@@ -87,20 +77,21 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
 }
 
 function UnauthorizedComponent() {
+  const { t } = useTranslation();
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="text-7xl font-bold text-foreground">401</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Unauthorized</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          You don't have permission to access this page.
-        </p>
+        <h2 className="mt-4 text-xl font-semibold text-foreground">
+          {t("errors.unauthorizedTitle")}
+        </h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t("errors.unauthorizedDesc")}</p>
         <div className="mt-6">
           <Link
             to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            Go Dashboard
+            {t("errors.goDashboard")}
           </Link>
         </div>
       </div>

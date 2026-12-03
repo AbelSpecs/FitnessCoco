@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { getServeDownloadUrl } from "@/services/storage.service";
 import { PlayCircle, Video, VideoOff } from "lucide-react";
+import { useTranslation } from "@/i18n";
 
 export interface VideoThumbnailProps {
   videoKey?: string | null;
@@ -25,10 +26,12 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
   videoUrl,
   className = "",
   containerClassName = "",
-  alt = "Miniatura de video",
+  alt,
   showPlayBadge = true,
   hoverPlay = false,
 }) => {
+  const { pick } = useTranslation();
+  const resolvedAlt = alt ?? pick("Miniatura de video", "Video thumbnail");
   const [resolvedUrl, setResolvedUrl] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
@@ -107,7 +110,9 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
         className={`h-full w-full flex flex-col items-center justify-center text-muted-foreground gap-1 bg-zinc-950 ${containerClassName}`}
       >
         <VideoOff className="h-6 w-6 text-muted-foreground/60" />
-        <span className="text-[11px] text-muted-foreground/70">Sin video</span>
+        <span className="text-[11px] text-muted-foreground/70">
+          {pick("Sin video", "No video")}
+        </span>
       </div>
     );
   }
@@ -119,7 +124,7 @@ export const VideoThumbnail: React.FC<VideoThumbnailProps> = ({
       >
         <img
           src={resolvedUrl}
-          alt={alt}
+          alt={resolvedAlt}
           loading="lazy"
           className={`h-full w-full object-cover transition-transform duration-300 ${className}`}
         />

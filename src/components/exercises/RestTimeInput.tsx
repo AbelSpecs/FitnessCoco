@@ -3,8 +3,9 @@ import { parseRestTimeToSeconds, formatRestTimeDisplay } from "@/utils/timeForma
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Clock, ChevronDown } from "lucide-react";
+import { Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export interface RestTimeInputProps {
   value: string | number;
@@ -38,6 +39,7 @@ export function RestTimeInput({
   id,
   placeholder,
 }: RestTimeInputProps) {
+  const { pick } = useTranslation();
   const initialSeconds = useMemo(() => parseRestTimeToSeconds(value), [value]);
 
   // Si son múltiplos limpios de 60 segundos y >= 60, iniciamos en minutos por comodidad
@@ -152,7 +154,8 @@ export function RestTimeInput({
           value={inputValue}
           onChange={handleInputChange}
           placeholder={
-            placeholder ?? (unit === "min" ? "Ej. 1.5" : "Ej. 90")
+            placeholder ??
+            (unit === "min" ? pick("Ej. 1.5", "e.g. 1.5") : pick("Ej. 90", "e.g. 90"))
           }
           className={cn(
             "pr-20 bg-background/60 border-border focus-visible:ring-primary/40 text-foreground transition-all",
@@ -160,9 +163,7 @@ export function RestTimeInput({
           )}
         />
 
-        {/* Controles a la derecha del input: selector de unidad y menú de presets */}
         <div className="absolute right-1 flex items-center gap-0.5">
-          {/* Selector de Unidad Segmentado (s / min) */}
           <div className="flex items-center rounded-md bg-muted/60 p-0.5 border border-border/40">
             <button
               type="button"
@@ -174,7 +175,7 @@ export function RestTimeInput({
                   ? "bg-primary text-primary-foreground shadow-glow"
                   : "text-muted-foreground hover:text-foreground",
               )}
-              title="Medir en segundos"
+              title={pick("Medir en segundos", "Measure in seconds")}
             >
               s
             </button>
@@ -188,13 +189,12 @@ export function RestTimeInput({
                   ? "bg-primary text-primary-foreground shadow-glow"
                   : "text-muted-foreground hover:text-foreground",
               )}
-              title="Medir en minutos"
+              title={pick("Medir en minutos", "Measure in minutes")}
             >
               min
             </button>
           </div>
 
-          {/* Menú de selección rápida (Presets) */}
           <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -206,7 +206,7 @@ export function RestTimeInput({
                   "hover:bg-primary/10 hover:text-primary-glow text-muted-foreground transition-colors",
                   compact ? "h-6 w-6" : "h-7 w-7",
                 )}
-                title="Elegir descanso sugerido"
+                title={pick("Elegir descanso sugerido", "Choose suggested rest")}
               >
                 <Clock className="h-3.5 w-3.5" />
               </Button>
@@ -216,7 +216,7 @@ export function RestTimeInput({
               className="w-48 p-2 bg-popover/95 backdrop-blur-xl border-primary/30 shadow-elevated"
             >
               <p className="text-[10px] uppercase tracking-widest text-muted-foreground px-2 py-1 font-semibold">
-                Descansos comunes
+                {pick("Descansos comunes", "Common rests")}
               </p>
               <div className="grid grid-cols-1 gap-0.5 mt-1">
                 {PRESET_OPTIONS.map((opt) => (
@@ -231,7 +231,11 @@ export function RestTimeInput({
                         : "hover:bg-muted text-foreground",
                     )}
                   >
-                    <span>{opt.label}</span>
+                    <span>
+                      {opt.unit === "s"
+                        ? pick(`${opt.display} seg`, `${opt.display} sec`)
+                        : opt.label}
+                    </span>
                     <span className="text-[10px] opacity-60">
                       {opt.unit === "min" ? `${opt.display}m` : `${opt.display}s`}
                     </span>
@@ -243,10 +247,9 @@ export function RestTimeInput({
         </div>
       </div>
 
-      {/* Leyenda sutil de equivalencia para que el usuario siempre sepa ambas medidas */}
       {secondaryEquivalent && (
         <span className="text-[10px] text-muted-foreground/80 px-1 truncate flex items-center gap-1">
-          <span>Equivale a:</span>
+          <span>{pick("Equivale a:", "Equals:")}</span>
           <strong className="text-primary-glow font-mono font-medium">
             {secondaryEquivalent}
           </strong>

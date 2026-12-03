@@ -70,3 +70,16 @@ export const deleteUser = async (userId: number) => {
     throw error;
   }
 };
+
+export const updatePreferredLanguage = async (userId: number, language: string) => {
+  try {
+    const normalized = language.toLowerCase().startsWith("en") ? "en" : "es";
+    const response = await api.put(`/Users/${userId}/language`, {
+      preferredLanguage: normalized,
+    });
+    return response.data?.data !== undefined ? response.data.data : response.data;
+  } catch (error) {
+    console.error("Error al actualizar el idioma preferido del usuario", error);
+    throw error;
+  }
+};

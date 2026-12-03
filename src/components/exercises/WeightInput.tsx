@@ -3,8 +3,9 @@ import { kgToLbs, lbsToKg, parseWeightToKg } from "@/utils/weightFormat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Dumbbell, ChevronDown } from "lucide-react";
+import { Dumbbell } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useTranslation } from "@/i18n";
 
 export interface WeightInputProps {
   value: string | number;
@@ -41,6 +42,7 @@ export function WeightInput({
   id,
   placeholder,
 }: WeightInputProps) {
+  const { pick } = useTranslation();
   const [unit, setUnit] = useState<"kg" | "lbs">("kg");
 
   const initialKg = useMemo(() => {
@@ -152,7 +154,8 @@ export function WeightInput({
           value={inputValue}
           onChange={handleInputChange}
           placeholder={
-            placeholder ?? (unit === "lbs" ? "Ej. 45" : "Ej. 20")
+            placeholder ??
+            (unit === "lbs" ? pick("Ej. 45", "e.g. 45") : pick("Ej. 20", "e.g. 20"))
           }
           className={cn(
             "pr-22 bg-background/60 border-border focus-visible:ring-primary/40 text-foreground transition-all",
@@ -160,9 +163,7 @@ export function WeightInput({
           )}
         />
 
-        {/* Controles a la derecha del input: selector de unidad y menú de presets */}
         <div className="absolute right-1 flex items-center gap-0.5">
-          {/* Selector de Unidad Segmentado (kg / lbs) */}
           <div className="flex items-center rounded-md bg-muted/60 p-0.5 border border-border/40">
             <button
               type="button"
@@ -174,7 +175,7 @@ export function WeightInput({
                   ? "bg-primary text-primary-foreground shadow-glow"
                   : "text-muted-foreground hover:text-foreground",
               )}
-              title="Medir en kilogramos"
+              title={pick("Medir en kilogramos", "Measure in kilograms")}
             >
               kg
             </button>
@@ -188,13 +189,12 @@ export function WeightInput({
                   ? "bg-primary text-primary-foreground shadow-glow"
                   : "text-muted-foreground hover:text-foreground",
               )}
-              title="Medir en libras"
+              title={pick("Medir en libras", "Measure in pounds")}
             >
               lbs
             </button>
           </div>
 
-          {/* Menú de selección rápida (Presets) */}
           <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
               <Button
@@ -206,7 +206,7 @@ export function WeightInput({
                   "hover:bg-primary/10 hover:text-primary-glow text-muted-foreground transition-colors",
                   compact ? "h-6 w-6" : "h-7 w-7",
                 )}
-                title="Elegir peso sugerido"
+                title={pick("Elegir peso sugerido", "Choose suggested weight")}
               >
                 <Dumbbell className="h-3.5 w-3.5" />
               </Button>
@@ -216,7 +216,7 @@ export function WeightInput({
               className="w-48 p-2 bg-popover/95 backdrop-blur-xl border-primary/30 shadow-elevated"
             >
               <p className="text-[10px] uppercase tracking-widest text-muted-foreground px-2 py-1 font-semibold">
-                Pesos comunes
+                {pick("Pesos comunes", "Common weights")}
               </p>
               <div className="grid grid-cols-1 gap-0.5 mt-1 max-h-48 overflow-y-auto">
                 {PRESET_WEIGHTS.map((opt) => (
@@ -232,9 +232,7 @@ export function WeightInput({
                     )}
                   >
                     <span>{opt.label}</span>
-                    <span className="text-[10px] opacity-60">
-                      {opt.lbs} lbs
-                    </span>
+                    <span className="text-[10px] opacity-60">{opt.lbs} lbs</span>
                   </button>
                 ))}
               </div>
@@ -243,10 +241,9 @@ export function WeightInput({
         </div>
       </div>
 
-      {/* Leyenda de equivalencia en vivo */}
       {secondaryEquivalent && (
         <span className="text-[10px] text-muted-foreground/80 px-1 truncate flex items-center gap-1">
-          <span>Equivale a:</span>
+          <span>{pick("Equivale a:", "Equals:")}</span>
           <strong className="text-primary-glow font-mono font-medium">
             {secondaryEquivalent}
           </strong>
