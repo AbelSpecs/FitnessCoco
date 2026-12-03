@@ -1,3 +1,6 @@
+import { pickLocale } from "@/i18n";
+import type { AppLocale } from "@/i18n/types";
+
 export type PaymentCurrencyCode = 1 | 2 | 3;
 export type PaymentMethodCode = 1 | 2 | 3 | 4 | 5 | 6 | 99;
 export type PaymentStatusCode = 1 | 2 | 3;
@@ -112,19 +115,72 @@ export function methodLabelToCode(method?: string | null): PaymentMethodCode {
 export function statusLabelToCode(status?: string | null): PaymentStatusCode {
   switch ((status || "").toLowerCase()) {
     case "aprobado":
+    case "approved":
       return 2;
     case "rechazado":
+    case "rejected":
       return 3;
     case "pendiente":
+    case "pending":
     default:
       return 1;
   }
 }
 
-export function formatMethodLabel(method?: string | null): string {
-  const found = PAYMENT_METHOD_OPTIONS.find(
-    (m) => m.key.toLowerCase() === (method || "").toLowerCase()
-  );
-  return found ? found.label : method || "Otro";
+export function getCurrencyName(currency: PaymentCurrencyCode | string, locale?: AppLocale): string {
+  const code = typeof currency === "number" ? currency : currencyLabelToCode(currency);
+  switch (code) {
+    case 1:
+      return pickLocale("Bolívares (VES)", "Bolivars (VES)", locale);
+    case 3:
+      return "Tether (USDT)";
+    case 2:
+    default:
+      return pickLocale("Dólares (USD)", "US Dollars (USD)", locale);
+  }
+}
+
+export function formatMethodLabel(method?: string | null, locale?: AppLocale): string {
+  const normalized = (method || "").toLowerCase().replace(/\s+/g, "");
+  switch (normalized) {
+    case "transferencia":
+    case "transferenciabancaria":
+    case "banktransfer":
+      return pickLocale("Transferencia Bancaria", "Bank Transfer", locale);
+    case "pagomovil":
+    case "pagomóvil":
+    case "mobilepayment":
+      return pickLocale("Pago Móvil", "Mobile Payment", locale);
+    case "zelle":
+      return "Zelle";
+    case "binancepay":
+      return "Binance Pay";
+    case "efectivo":
+    case "cash":
+      return pickLocale("Efectivo", "Cash", locale);
+    case "paypal":
+      return "PayPal";
+    case "otro":
+    case "other":
+    case "":
+      return pickLocale("Otro", "Other", locale);
+    default: {
+      const found = PAYMENT_METHOD_OPTIONS.find(
+        (m) => m.key.toLowerCase() === (method || "").toLowerCase()
+      );
+      return found ? found.label : method || pickLocale("Otro", "Other", locale);
+    }
+  }
+}
+
+export function formatPaymentStatusLabel(status?: string | null, locale?: AppLocale): string {
+  const normalized = (status || "").toLowerCase();
+  if (normalized === "aprobado" || normalized === "approved") {
+    return pickLocale("Aprobado", "Approved", locale);
+  }
+  if (normalized === "rechazado" || normalized === "rejected") {
+    return pickLocale("Rechazado", "Rejected", locale);
+  }
+  return pickLocale("Pendiente", "Pending", locale);
 }
 

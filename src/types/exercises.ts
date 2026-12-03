@@ -67,6 +67,8 @@ export interface MuscleGroupSelect {
 export interface ExerciseSelect {
   id: number;
   name: string;
+  isCustom?: boolean;
+  coachId?: number | null;
 }
 
 // interface for the dates calculated in the routine page

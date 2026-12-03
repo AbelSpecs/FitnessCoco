@@ -65,6 +65,7 @@ import {
   CURRENCY_OPTIONS,
   currencyLabelToCode,
   formatMethodLabel,
+  getCurrencyName,
   methodLabelToCode,
   PAYMENT_METHOD_OPTIONS,
   PaymentCurrencyCode,
@@ -72,6 +73,8 @@ import {
   PaymentMethodCode,
   PaymentStatusCode,
 } from "@/types/payment";
+import { pickLocale, useTranslation } from "@/i18n";
+import type { AppLocale } from "@/i18n/types";
 
 export const Route = createFileRoute("/payments")({
   beforeLoad: () => {
@@ -82,8 +85,14 @@ export const Route = createFileRoute("/payments")({
   },
   head: () => ({
     meta: [
-      { title: "Pagos — PyrosFit" },
-      { name: "description", content: "Registro, consulta y gestión de pagos en PyrosFit." },
+      { title: pickLocale("Pagos — PyrosFit", "Payments — PyrosFit") },
+      {
+        name: "description",
+        content: pickLocale(
+          "Registro, consulta y gestión de pagos en PyrosFit.",
+          "Register, view, and manage payments in PyrosFit."
+        ),
+      },
     ],
   }),
   component: PaymentsPage,
@@ -93,45 +102,59 @@ type SortField = "paymentDate" | "amount" | "status" | "id";
 type SortOrder = "desc" | "asc";
 type ManagementTab = "all" | "mine";
 
-function getStatusBadge(status: string) {
+function isStatusApproved(status?: string | null) {
   const s = (status || "").toLowerCase();
-  if (s === "aprobado") {
+  return s === "aprobado" || s === "approved";
+}
+
+function isStatusRejected(status?: string | null) {
+  const s = (status || "").toLowerCase();
+  return s === "rechazado" || s === "rejected";
+}
+
+function isStatusPending(status?: string | null) {
+  const s = (status || "").toLowerCase();
+  return s === "pendiente" || s === "pending";
+}
+
+function getStatusBadge(status: string, locale: AppLocale) {
+  if (isStatusApproved(status)) {
     return (
       <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30 gap-1">
         <CheckCircle2 className="h-3 w-3" />
-        Aprobado
+        {pickLocale("Aprobado", "Approved", locale)}
       </Badge>
     );
   }
-  if (s === "rechazado") {
+  if (isStatusRejected(status)) {
     return (
       <Badge className="bg-destructive/15 text-destructive border-destructive/30 gap-1">
         <XCircle className="h-3 w-3" />
-        Rechazado
+        {pickLocale("Rechazado", "Rejected", locale)}
       </Badge>
     );
   }
   return (
     <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/30 gap-1">
       <Clock className="h-3 w-3" />
-      Pendiente
+      {pickLocale("Pendiente", "Pending", locale)}
     </Badge>
   );
 }
 
-function formatAmount(amount: number, currency: string) {
-  const formatted = Number(amount || 0).toLocaleString("es-VE", {
+function formatAmount(amount: number, currency: string, locale: AppLocale) {
+  const formatted = Number(amount || 0).toLocaleString(locale === "en" ? "en-US" : "es-VE", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
   return `${formatted} ${currency || ""}`.trim();
 }
 
-function formatDate(dateStr?: string | null) {
+function formatDate(dateStr: string | null | undefined, locale: AppLocale) {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("es-VE", {
+  return d.toLocaleDateString(locale === "en" ? "en-US" : "es-VE", {
     year: "numeric",
     month: "short",
     day: "2-digit",
@@ -139,6 +162,7 @@ function formatDate(dateStr?: string | null) {
 }
 
 function PaymentsPage() {
+  const { t, pick, locale } = useTranslation();
   const user = useAuthStore((state) => state.user);
   const currentUserId = Number(user?.id || 0);
   const isAdmin = isAdminUser(user);
@@ -215,8 +239,9 @@ function PaymentsPage() {
     } catch (error: any) {
       console.error("Error cargando pagos:", error);
       notify.error(
-        "Error al cargar pagos",
-        error.response?.data?.message || "No se pudieron obtener los pagos."
+        pick("Error al cargar pagos", "Error loading payments"),
+        error.response?.data?.message ||
+          pick("No se pudieron obtener los pagos.", "Could not load payments.")
       );
     } finally {
       setIsLoading(false);
@@ -232,6 +257,7 @@ function PaymentsPage() {
     toDate,
     page,
     pageSize,
+    pick,
   ]);
 
   useEffect(() => {
@@ -251,7 +277,10 @@ function PaymentsPage() {
     try {
       const payment = await getPaymentById(idNum);
       if (!isAdmin && payment.userId !== currentUserId) {
-        notify.error("Acceso restringido", "Este pago pertenece a otro usuario.");
+        notify.error(
+          pick("Acceso restringido", "Restricted access"),
+          pick("Este pago pertenece a otro usuario.", "This payment belongs to another user.")
+        );
         setSearchedPayment(null);
         return;
       }
@@ -260,8 +289,9 @@ function PaymentsPage() {
     } catch (error: any) {
       setSearchedPayment(null);
       notify.error(
-        "Pago no encontrado",
-        error.response?.data?.message || `No se encontró un pago con ID #${idNum}.`
+        pick("Pago no encontrado", "Payment not found"),
+        error.response?.data?.message ||
+          pick(`No se encontró un pago con ID #${idNum}.`, `No payment found with ID #${idNum}.`)
       );
     } finally {
       setIsSearchingById(false);
@@ -300,9 +330,9 @@ function PaymentsPage() {
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
 
   const stats = useMemo(() => {
-    const pending = payments.filter((p) => p.status.toLowerCase() === "pendiente").length;
-    const approved = payments.filter((p) => p.status.toLowerCase() === "aprobado").length;
-    const rejected = payments.filter((p) => p.status.toLowerCase() === "rechazado").length;
+    const pending = payments.filter((p) => isStatusPending(p.status)).length;
+    const approved = payments.filter((p) => isStatusApproved(p.status)).length;
+    const rejected = payments.filter((p) => isStatusRejected(p.status)).length;
     return { pending, approved, rejected };
   }, [payments]);
 
@@ -342,35 +372,53 @@ function PaymentsPage() {
 
     const parsedAmount = Number(newAmount);
     if (!parsedAmount || parsedAmount <= 0) {
-      notify.error("Monto inválido", "El monto del pago debe ser mayor a 0.");
+      notify.error(
+        pick("Monto inválido", "Invalid amount"),
+        pick("El monto del pago debe ser mayor a 0.", "Payment amount must be greater than 0.")
+      );
       return;
     }
 
     if (newMethod !== 5 && !newReference.trim()) {
       notify.error(
-        "Referencia requerida",
-        "Ingresa el número de referencia bancaria o hash de la transacción."
+        pick("Referencia requerida", "Reference required"),
+        pick(
+          "Ingresa el número de referencia bancaria o hash de la transacción.",
+          "Enter the bank reference number or transaction hash."
+        )
       );
       return;
     }
 
     if ((newCurrency === 3 || newMethod === 4) && newReference.trim().length < 18) {
       notify.error(
-        "Referencia muy corta",
-        "Para USDT / Binance Pay la referencia o hash debe tener al menos 18 caracteres."
+        pick("Referencia muy corta", "Reference too short"),
+        pick(
+          "Para USDT / Binance Pay la referencia o hash debe tener al menos 18 caracteres.",
+          "For USDT / Binance Pay, the reference or hash must be at least 18 characters."
+        )
       );
       return;
     }
 
     if (newMethod === 2 && newCurrency !== 1) {
-      notify.error("Moneda incompatible", "Pago Móvil solo es válido en Bolívares (VES).");
+      notify.error(
+        pick("Moneda incompatible", "Incompatible currency"),
+        pick(
+          "Pago Móvil solo es válido en Bolívares (VES).",
+          "Mobile Payment is only valid in Bolivars (VES)."
+        )
+      );
       return;
     }
 
     if (newCurrency === 3 && newMethod !== 4 && newMethod !== 99) {
       notify.error(
-        "Método incompatible",
-        "Los pagos en USDT solo aceptan Binance Pay u Otro como método."
+        pick("Método incompatible", "Incompatible method"),
+        pick(
+          "Los pagos en USDT solo aceptan Binance Pay u Otro como método.",
+          "USDT payments only accept Binance Pay or Other as the method."
+        )
       );
       return;
     }
@@ -393,8 +441,11 @@ function PaymentsPage() {
       });
 
       notify.success(
-        "Pago registrado",
-        "Tu pago quedó en estado Pendiente hasta ser confirmado."
+        pick("Pago registrado", "Payment registered"),
+        pick(
+          "Tu pago quedó en estado Pendiente hasta ser confirmado.",
+          "Your payment is Pending until confirmed."
+        )
       );
       setIsCreateOpen(false);
       setNewAmount("");
@@ -405,10 +456,10 @@ function PaymentsPage() {
     } catch (error: any) {
       console.error("Error registrando pago:", error);
       notify.error(
-        "No se pudo registrar",
+        pick("No se pudo registrar", "Could not register payment"),
         error?.message ||
           error.response?.data?.message ||
-          "Verifica los datos e intenta nuevamente."
+          pick("Verifica los datos e intenta nuevamente.", "Check the details and try again.")
       );
     } finally {
       setIsCreating(false);
@@ -441,16 +492,22 @@ function PaymentsPage() {
       }
 
       notify.success(
-        nextStatus === 2 ? "Pago aprobado" : "Pago rechazado",
-        `El pago #${payment.id} pasó a estado ${nextStatus === 2 ? "Aprobado" : "Rechazado"}.`
+        nextStatus === 2
+          ? pick("Pago aprobado", "Payment approved")
+          : pick("Pago rechazado", "Payment rejected"),
+        pick(
+          `El pago #${payment.id} pasó a estado ${nextStatus === 2 ? "Aprobado" : "Rechazado"}.`,
+          `Payment #${payment.id} is now ${nextStatus === 2 ? "Approved" : "Rejected"}.`
+        )
       );
       setStatusActionTarget(null);
       setActionNotes("");
     } catch (error: any) {
       console.error("Error actualizando estado:", error);
       notify.error(
-        "Error al actualizar",
-        error.response?.data?.message || "No se pudo actualizar el estado del pago."
+        pick("Error al actualizar", "Update error"),
+        error.response?.data?.message ||
+          pick("No se pudo actualizar el estado del pago.", "Could not update payment status.")
       );
     } finally {
       setIsUpdatingStatus(false);
@@ -471,7 +528,7 @@ function PaymentsPage() {
               className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors py-1"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Volver a mi perfil</span>
+              <span>{pick("Volver a mi perfil", "Back to my profile")}</span>
             </Link>
 
             <Button
@@ -483,7 +540,7 @@ function PaymentsPage() {
               className="h-8 px-2.5 gap-1.5 cursor-pointer text-xs"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              <span className="hidden xs:inline">Actualizar</span>
+              <span className="hidden xs:inline">{pick("Actualizar", "Refresh")}</span>
             </Button>
           </div>
 
@@ -494,12 +551,20 @@ function PaymentsPage() {
               </div>
               <div>
                 <h1 className="font-display text-2xl sm:text-3xl tracking-wide text-foreground leading-none">
-                  {isAdmin ? "Gestión de Pagos" : "Mis Pagos"}
+                  {isAdmin
+                    ? pick("Gestión de Pagos", "Payments Management")
+                    : pick("Mis Pagos", "My Payments")}
                 </h1>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1">
                   {isAdmin
-                    ? "Administra, confirma y consulta pagos."
-                    : "Tu historial de pagos y nuevos comprobantes."}
+                    ? pick(
+                        "Administra, confirma y consulta pagos.",
+                        "Manage, confirm, and review payments."
+                      )
+                    : pick(
+                        "Tu historial de pagos y nuevos comprobantes.",
+                        "Your payment history and new receipts."
+                      )}
                 </p>
               </div>
             </div>
@@ -511,7 +576,7 @@ function PaymentsPage() {
               className="w-full sm:w-auto h-11 sm:h-10 gap-2 shadow-glow cursor-pointer font-semibold"
             >
               <Plus className="h-4 w-4" />
-              <span>Registrar Pago</span>
+              <span>{pick("Registrar Pago", "Register Payment")}</span>
             </Button>
           </div>
         </div>
@@ -522,7 +587,7 @@ function PaymentsPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
               <Card className="p-3.5 sm:p-4 bg-card/80 border-border">
                 <p className="text-[10px] sm:text-xs text-muted-foreground uppercase tracking-wider">
-                  Total registros
+                  {pick("Total registros", "Total records")}
                 </p>
                 <p className="font-display text-xl sm:text-2xl text-foreground mt-1">
                   {totalCount}
@@ -530,7 +595,7 @@ function PaymentsPage() {
               </Card>
               <Card className="p-3.5 sm:p-4 bg-card/80 border-amber-500/30">
                 <p className="text-[10px] sm:text-xs text-amber-400 uppercase tracking-wider">
-                  Pendientes
+                  {pick("Pendientes", "Pending")}
                 </p>
                 <p className="font-display text-xl sm:text-2xl text-amber-400 mt-1">
                   {stats.pending}
@@ -538,7 +603,7 @@ function PaymentsPage() {
               </Card>
               <Card className="p-3.5 sm:p-4 bg-card/80 border-emerald-500/30">
                 <p className="text-[10px] sm:text-xs text-emerald-400 uppercase tracking-wider">
-                  Aprobados
+                  {pick("Aprobados", "Approved")}
                 </p>
                 <p className="font-display text-xl sm:text-2xl text-emerald-400 mt-1">
                   {stats.approved}
@@ -546,7 +611,7 @@ function PaymentsPage() {
               </Card>
               <Card className="p-3.5 sm:p-4 bg-card/80 border-destructive/30">
                 <p className="text-[10px] sm:text-xs text-destructive uppercase tracking-wider">
-                  Rechazados
+                  {pick("Rechazados", "Rejected")}
                 </p>
                 <p className="font-display text-xl sm:text-2xl text-destructive mt-1">
                   {stats.rejected}
@@ -565,7 +630,7 @@ function PaymentsPage() {
                 }}
                 className="cursor-pointer h-9 text-xs sm:text-sm"
               >
-                Gestión (Todos)
+                {pick("Gestión (Todos)", "Management (All)")}
               </Button>
               <Button
                 type="button"
@@ -577,7 +642,7 @@ function PaymentsPage() {
                 }}
                 className="cursor-pointer h-9 text-xs sm:text-sm"
               >
-                Mis Pagos
+                {pick("Mis Pagos", "My Payments")}
               </Button>
             </div>
           </div>
@@ -589,7 +654,10 @@ function PaymentsPage() {
             <form onSubmit={handleSearchById} className="flex-1 flex gap-2">
               <div className="relative flex-1">
                 <Input
-                  placeholder="Buscar #ID, referencia o nota..."
+                  placeholder={pick(
+                    "Buscar #ID, referencia o nota...",
+                    "Search #ID, reference, or note..."
+                  )}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="bg-input/60 pl-9 h-10 text-sm"
@@ -605,7 +673,9 @@ function PaymentsPage() {
                 >
                   <Hash className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">
-                    {isSearchingById ? "Buscando..." : "Buscar ID"}
+                    {isSearchingById
+                      ? pick("Buscando...", "Searching...")
+                      : pick("Buscar ID", "Lookup ID")}
                   </span>
                 </Button>
               )}
@@ -618,7 +688,7 @@ function PaymentsPage() {
               className="md:hidden h-10 px-3 gap-1.5 shrink-0 cursor-pointer"
             >
               <SlidersHorizontal className="h-4 w-4" />
-              <span className="text-xs">Filtros</span>
+              <span className="text-xs">{pick("Filtros", "Filters")}</span>
               {activeFiltersCount > 0 && (
                 <span className="h-4 min-w-4 px-1 rounded-full bg-primary text-primary-foreground text-[10px] flex items-center justify-center">
                   {activeFiltersCount}
@@ -640,10 +710,10 @@ function PaymentsPage() {
               }}
             >
               <SelectTrigger className="w-full lg:w-[130px] h-10 md:h-9 bg-input/60 text-xs">
-                <SelectValue placeholder="Moneda" />
+                <SelectValue placeholder={pick("Moneda", "Currency")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas monedas</SelectItem>
+                <SelectItem value="all">{pick("Todas monedas", "All currencies")}</SelectItem>
                 <SelectItem value="VES">VES</SelectItem>
                 <SelectItem value="USD">USD</SelectItem>
                 <SelectItem value="USDT">USDT</SelectItem>
@@ -658,13 +728,13 @@ function PaymentsPage() {
               }}
             >
               <SelectTrigger className="w-full lg:w-[140px] h-10 md:h-9 bg-input/60 text-xs">
-                <SelectValue placeholder="Estado" />
+                <SelectValue placeholder={pick("Estado", "Status")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todos estados</SelectItem>
-                <SelectItem value="Pendiente">Pendiente</SelectItem>
-                <SelectItem value="Aprobado">Aprobado</SelectItem>
-                <SelectItem value="Rechazado">Rechazado</SelectItem>
+                <SelectItem value="all">{pick("Todos estados", "All statuses")}</SelectItem>
+                <SelectItem value="Pendiente">{pick("Pendiente", "Pending")}</SelectItem>
+                <SelectItem value="Aprobado">{pick("Aprobado", "Approved")}</SelectItem>
+                <SelectItem value="Rechazado">{pick("Rechazado", "Rejected")}</SelectItem>
               </SelectContent>
             </Select>
 
@@ -678,15 +748,27 @@ function PaymentsPage() {
             >
               <SelectTrigger className="w-full lg:w-[180px] h-10 md:h-9 bg-input/60 text-xs">
                 <ArrowUpDown className="h-3.5 w-3.5 mr-1.5 text-muted-foreground" />
-                <SelectValue placeholder="Ordenar" />
+                <SelectValue placeholder={pick("Ordenar", "Sort")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="paymentDate:desc">Fecha (más reciente)</SelectItem>
-                <SelectItem value="paymentDate:asc">Fecha (más antigua)</SelectItem>
-                <SelectItem value="amount:desc">Monto (mayor a menor)</SelectItem>
-                <SelectItem value="amount:asc">Monto (menor a mayor)</SelectItem>
-                <SelectItem value="status:asc">Estado (A-Z)</SelectItem>
-                <SelectItem value="id:desc">ID (mayor a menor)</SelectItem>
+                <SelectItem value="paymentDate:desc">
+                  {pick("Fecha (más reciente)", "Date (newest)")}
+                </SelectItem>
+                <SelectItem value="paymentDate:asc">
+                  {pick("Fecha (más antigua)", "Date (oldest)")}
+                </SelectItem>
+                <SelectItem value="amount:desc">
+                  {pick("Monto (mayor a menor)", "Amount (high to low)")}
+                </SelectItem>
+                <SelectItem value="amount:asc">
+                  {pick("Monto (menor a mayor)", "Amount (low to high)")}
+                </SelectItem>
+                <SelectItem value="status:asc">
+                  {pick("Estado (A-Z)", "Status (A-Z)")}
+                </SelectItem>
+                <SelectItem value="id:desc">
+                  {pick("ID (mayor a menor)", "ID (high to low)")}
+                </SelectItem>
               </SelectContent>
             </Select>
 
@@ -694,7 +776,7 @@ function PaymentsPage() {
               <Filter className="h-3.5 w-3.5 text-muted-foreground shrink-0 hidden sm:block" />
               <Input
                 type="date"
-                aria-label="Desde"
+                aria-label={pick("Desde", "From")}
                 value={fromDate}
                 onChange={(e) => {
                   setFromDate(e.target.value);
@@ -702,10 +784,10 @@ function PaymentsPage() {
                 }}
                 className="flex-1 lg:w-36 h-10 md:h-9 text-xs bg-input/60"
               />
-              <span className="text-xs text-muted-foreground">a</span>
+              <span className="text-xs text-muted-foreground">{pick("a", "to")}</span>
               <Input
                 type="date"
-                aria-label="Hasta"
+                aria-label={pick("Hasta", "To")}
                 value={toDate}
                 onChange={(e) => {
                   setToDate(e.target.value);
@@ -718,7 +800,7 @@ function PaymentsPage() {
             {isAdmin && activeTab === "all" && (
               <Input
                 type="number"
-                placeholder="Filtrar UserId..."
+                placeholder={pick("Filtrar UserId...", "Filter UserId...")}
                 value={userIdFilter}
                 onChange={(e) => {
                   setUserIdFilter(e.target.value);
@@ -745,7 +827,7 @@ function PaymentsPage() {
                 }}
                 className="h-9 text-xs text-muted-foreground hover:text-foreground cursor-pointer justify-start sm:justify-center"
               >
-                Limpiar filtros
+                {pick("Limpiar filtros", "Clear filters")}
               </Button>
             )}
           </div>
@@ -755,15 +837,20 @@ function PaymentsPage() {
         {isLoading ? (
           <Card className="p-10 text-center text-sm text-muted-foreground bg-card/80">
             <RefreshCw className="h-6 w-6 animate-spin mx-auto mb-2 text-primary" />
-            Cargando historial de pagos...
+            {pick("Cargando historial de pagos...", "Loading payment history...")}
           </Card>
         ) : filteredAndSortedPayments.length === 0 ? (
           <Card className="p-8 sm:p-10 text-center space-y-3 bg-card/80">
             <Receipt className="h-10 w-10 text-muted-foreground/60 mx-auto" />
             <div className="space-y-1">
-              <p className="font-medium text-foreground">No hay pagos para mostrar</p>
+              <p className="font-medium text-foreground">
+                {pick("No hay pagos para mostrar", "No payments to show")}
+              </p>
               <p className="text-xs text-muted-foreground">
-                Registra un nuevo pago o ajusta los filtros de búsqueda.
+                {pick(
+                  "Registra un nuevo pago o ajusta los filtros de búsqueda.",
+                  "Register a new payment or adjust your search filters."
+                )}
               </p>
             </div>
             <Button
@@ -773,7 +860,7 @@ function PaymentsPage() {
               className="w-full sm:w-auto gap-1.5 cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              <span>Registrar primer pago</span>
+              <span>{pick("Registrar primer pago", "Register first payment")}</span>
             </Button>
           </Card>
         ) : isAdmin && activeTab === "all" ? (
@@ -781,25 +868,26 @@ function PaymentsPage() {
             {/* Mobile-First Touch Cards for Admin */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:hidden">
               {filteredAndSortedPayments.map((p) => {
-                const isPending = p.status.toLowerCase() === "pendiente";
+                const isPending = isStatusPending(p.status);
                 return (
                   <Card key={p.id} className="p-4 bg-card/80 border-border space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="font-display text-xl text-foreground">
-                          {formatAmount(p.amount, p.currency)}
+                          {formatAmount(p.amount, p.currency, locale)}
                         </p>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          #{p.id} • User #{p.userId} • {formatMethodLabel(p.paymentMethod)}
+                          #{p.id} • {pick("Usuario", "User")} #{p.userId} •{" "}
+                          {formatMethodLabel(p.paymentMethod, locale)}
                         </p>
                       </div>
-                      {getStatusBadge(p.status)}
+                      {getStatusBadge(p.status, locale)}
                     </div>
 
                     <div className="flex items-center justify-between text-xs text-muted-foreground pt-2 border-t border-border/50">
                       <span className="inline-flex items-center gap-1">
                         <Calendar className="h-3.5 w-3.5" />
-                        {formatDate(p.paymentDate)}
+                        {formatDate(p.paymentDate, locale)}
                       </span>
                       <span className="font-mono text-[11px]">Ref: {p.reference || "—"}</span>
                     </div>
@@ -817,7 +905,7 @@ function PaymentsPage() {
                             }}
                             className="flex-1 h-9 text-xs text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/15 cursor-pointer"
                           >
-                            Aprobar
+                            {pick("Aprobar", "Approve")}
                           </Button>
                           <Button
                             type="button"
@@ -829,7 +917,7 @@ function PaymentsPage() {
                             }}
                             className="flex-1 h-9 text-xs text-destructive border-destructive/40 hover:bg-destructive/15 cursor-pointer"
                           >
-                            Rechazar
+                            {pick("Rechazar", "Reject")}
                           </Button>
                         </>
                       )}
@@ -841,7 +929,7 @@ function PaymentsPage() {
                         className={`${isPending ? "px-2.5" : "w-full"} h-9 text-xs gap-1 cursor-pointer`}
                       >
                         <Eye className="h-3.5 w-3.5" />
-                        <span>Detalle</span>
+                        <span>{pick("Detalle", "Details")}</span>
                       </Button>
                     </div>
                   </Card>
@@ -856,35 +944,37 @@ function PaymentsPage() {
                   <thead className="text-xs uppercase text-muted-foreground bg-muted/30 border-b border-border">
                     <tr>
                       <th className="px-4 py-3">ID</th>
-                      <th className="px-4 py-3">Usuario</th>
-                      <th className="px-4 py-3">Monto</th>
-                      <th className="px-4 py-3">Método</th>
-                      <th className="px-4 py-3">Referencia</th>
-                      <th className="px-4 py-3">Fecha</th>
-                      <th className="px-4 py-3">Estado</th>
-                      <th className="px-4 py-3 text-right">Acciones</th>
+                      <th className="px-4 py-3">{pick("Usuario", "User")}</th>
+                      <th className="px-4 py-3">{pick("Monto", "Amount")}</th>
+                      <th className="px-4 py-3">{pick("Método", "Method")}</th>
+                      <th className="px-4 py-3">{pick("Referencia", "Reference")}</th>
+                      <th className="px-4 py-3">{pick("Fecha", "Date")}</th>
+                      <th className="px-4 py-3">{pick("Estado", "Status")}</th>
+                      <th className="px-4 py-3 text-right">{pick("Acciones", "Actions")}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
                     {filteredAndSortedPayments.map((p) => {
-                      const isPending = p.status.toLowerCase() === "pendiente";
+                      const isPending = isStatusPending(p.status);
                       return (
                         <tr key={p.id} className="hover:bg-muted/20 transition-colors">
                           <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
                             #{p.id}
                           </td>
-                          <td className="px-4 py-3 font-medium">User #{p.userId}</td>
+                          <td className="px-4 py-3 font-medium">
+                            {pick("Usuario", "User")} #{p.userId}
+                          </td>
                           <td className="px-4 py-3 font-semibold text-foreground">
-                            {formatAmount(p.amount, p.currency)}
+                            {formatAmount(p.amount, p.currency, locale)}
                           </td>
                           <td className="px-4 py-3 text-muted-foreground">
-                            {formatMethodLabel(p.paymentMethod)}
+                            {formatMethodLabel(p.paymentMethod, locale)}
                           </td>
                           <td className="px-4 py-3 font-mono text-xs">{p.reference || "—"}</td>
                           <td className="px-4 py-3 text-xs text-muted-foreground">
-                            {formatDate(p.paymentDate)}
+                            {formatDate(p.paymentDate, locale)}
                           </td>
-                          <td className="px-4 py-3">{getStatusBadge(p.status)}</td>
+                          <td className="px-4 py-3">{getStatusBadge(p.status, locale)}</td>
                           <td className="px-4 py-3">
                             <div className="flex items-center justify-end gap-1.5">
                               {isPending && (
@@ -899,7 +989,7 @@ function PaymentsPage() {
                                     }}
                                     className="h-7 px-2 text-xs text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/15 cursor-pointer"
                                   >
-                                    Aprobar
+                                    {pick("Aprobar", "Approve")}
                                   </Button>
                                   <Button
                                     type="button"
@@ -911,7 +1001,7 @@ function PaymentsPage() {
                                     }}
                                     className="h-7 px-2 text-xs text-destructive border-destructive/40 hover:bg-destructive/15 cursor-pointer"
                                   >
-                                    Rechazar
+                                    {pick("Rechazar", "Reject")}
                                   </Button>
                                 </>
                               )}
@@ -921,7 +1011,7 @@ function PaymentsPage() {
                                 variant="ghost"
                                 onClick={() => setSelectedPayment(p)}
                                 className="h-7 w-7 cursor-pointer"
-                                title="Ver detalle"
+                                title={pick("Ver detalle", "View details")}
                               >
                                 <Eye className="h-3.5 w-3.5" />
                               </Button>
@@ -947,22 +1037,22 @@ function PaymentsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-display text-xl text-foreground">
-                      {formatAmount(p.amount, p.currency)}
+                      {formatAmount(p.amount, p.currency, locale)}
                     </p>
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
                       <CreditCard className="h-3.5 w-3.5 text-primary" />
-                      <span>{formatMethodLabel(p.paymentMethod)}</span>
+                      <span>{formatMethodLabel(p.paymentMethod, locale)}</span>
                       <span>•</span>
                       <span className="font-mono">#{p.id}</span>
                     </p>
                   </div>
-                  {getStatusBadge(p.status)}
+                  {getStatusBadge(p.status, locale)}
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="h-3.5 w-3.5" />
-                    {formatDate(p.paymentDate)}
+                    {formatDate(p.paymentDate, locale)}
                   </span>
                   {p.reference && (
                     <span className="font-mono text-[11px] bg-muted/40 px-2 py-0.5 rounded">
@@ -985,7 +1075,8 @@ function PaymentsPage() {
         <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-1">
           <div className="flex items-center justify-between w-full sm:w-auto gap-3 text-xs text-muted-foreground">
             <span>
-              Pág. <strong>{page}</strong> de <strong>{totalPages}</strong> ({totalCount})
+              {pick("Pág.", "Page")} <strong>{page}</strong> {pick("de", "of")}{" "}
+              <strong>{totalPages}</strong> ({totalCount})
             </span>
             <Select
               value={String(pageSize)}
@@ -998,9 +1089,9 @@ function PaymentsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="10">10 / pág</SelectItem>
-                <SelectItem value="20">20 / pág</SelectItem>
-                <SelectItem value="50">50 / pág</SelectItem>
+                <SelectItem value="10">{pick("10 / pág", "10 / page")}</SelectItem>
+                <SelectItem value="20">{pick("20 / pág", "20 / page")}</SelectItem>
+                <SelectItem value="50">{pick("50 / pág", "50 / page")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -1015,7 +1106,7 @@ function PaymentsPage() {
               className="h-10 sm:h-9 gap-1 cursor-pointer"
             >
               <ChevronLeft className="h-4 w-4" />
-              <span>Anterior</span>
+              <span>{pick("Anterior", "Previous")}</span>
             </Button>
             <Button
               type="button"
@@ -1025,7 +1116,7 @@ function PaymentsPage() {
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
               className="h-10 sm:h-9 gap-1 cursor-pointer"
             >
-              <span>Siguiente</span>
+              <span>{pick("Siguiente", "Next")}</span>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -1038,18 +1129,27 @@ function PaymentsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Wallet className="h-5 w-5 text-emerald-400" />
-              <span>Registrar nuevo pago</span>
+              <span>{pick("Registrar nuevo pago", "Register new payment")}</span>
             </DialogTitle>
             <DialogDescription>
-              El pago se registrará inicialmente como <strong>Pendiente</strong> hasta que sea
-              confirmado.
+              {locale === "en" ? (
+                <>
+                  The payment will initially be recorded as <strong>Pending</strong> until it is
+                  confirmed.
+                </>
+              ) : (
+                <>
+                  El pago se registrará inicialmente como <strong>Pendiente</strong> hasta que sea
+                  confirmado.
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={handleCreatePayment} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="paymentMethod">Método *</Label>
+                <Label htmlFor="paymentMethod">{pick("Método *", "Method *")}</Label>
                 <Select value={String(newMethod)} onValueChange={handleMethodChange}>
                   <SelectTrigger id="paymentMethod" className="bg-input/60 h-10">
                     <SelectValue />
@@ -1057,7 +1157,7 @@ function PaymentsPage() {
                   <SelectContent>
                     {PAYMENT_METHOD_OPTIONS.map((m) => (
                       <SelectItem key={m.value} value={String(m.value)}>
-                        {m.label}
+                        {formatMethodLabel(m.key, locale)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1065,7 +1165,7 @@ function PaymentsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="currency">Moneda *</Label>
+                <Label htmlFor="currency">{pick("Moneda *", "Currency *")}</Label>
                 <Select
                   value={String(newCurrency)}
                   onValueChange={handleCurrencyChange}
@@ -1076,7 +1176,7 @@ function PaymentsPage() {
                   <SelectContent>
                     {CURRENCY_OPTIONS.map((c) => (
                       <SelectItem key={c.value} value={String(c.value)}>
-                        {c.name}
+                        {getCurrencyName(c.value, locale)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1086,7 +1186,7 @@ function PaymentsPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="amount">Monto *</Label>
+                <Label htmlFor="amount">{pick("Monto *", "Amount *")}</Label>
                 <Input
                   id="amount"
                   type="number"
@@ -1101,7 +1201,7 @@ function PaymentsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="paymentDate">Fecha del pago *</Label>
+                <Label htmlFor="paymentDate">{pick("Fecha del pago *", "Payment date *")}</Label>
                 <Input
                   id="paymentDate"
                   type="date"
@@ -1115,12 +1215,13 @@ function PaymentsPage() {
 
             <div className="space-y-1.5">
               <Label htmlFor="reference">
-                Referencia / Hash {newMethod === 5 ? "(opcional en efectivo)" : "*"}
+                {pick("Referencia / Hash", "Reference / Hash")}{" "}
+                {newMethod === 5 ? pick("(opcional en efectivo)", "(optional for cash)") : "*"}
               </Label>
               <Input
                 id="reference"
                 type="text"
-                placeholder="Ej. 00123456 o TxID"
+                placeholder={pick("Ej. 00123456 o TxID", "e.g. 00123456 or TxID")}
                 value={newReference}
                 onChange={(e) => setNewReference(e.target.value)}
                 required={newMethod !== 5}
@@ -1129,11 +1230,11 @@ function PaymentsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="notes">Notas (opcional)</Label>
+              <Label htmlFor="notes">{pick("Notas (opcional)", "Notes (optional)")}</Label>
               <Textarea
                 id="notes"
                 rows={2}
-                placeholder="Ej. Mensualidad de noviembre..."
+                placeholder={pick("Ej. Mensualidad de noviembre...", "e.g. November membership...")}
                 value={newNotes}
                 onChange={(e) => setNewNotes(e.target.value)}
                 className="bg-input/60 resize-none"
@@ -1148,7 +1249,7 @@ function PaymentsPage() {
                 disabled={isCreating}
                 className="h-10"
               >
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 type="submit"
@@ -1156,7 +1257,9 @@ function PaymentsPage() {
                 disabled={isCreating}
                 className="h-10 cursor-pointer"
               >
-                {isCreating ? "Registrando..." : "Registrar Pago"}
+                {isCreating
+                  ? pick("Registrando...", "Registering...")
+                  : pick("Registrar Pago", "Register Payment")}
               </Button>
             </DialogFooter>
           </form>
@@ -1173,46 +1276,54 @@ function PaymentsPage() {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center justify-between gap-2 pr-6">
-                  <span>Detalle del Pago #{selectedPayment.id}</span>
-                  {getStatusBadge(selectedPayment.status)}
+                  <span>
+                    {pick(
+                      `Detalle del Pago #${selectedPayment.id}`,
+                      `Payment Details #${selectedPayment.id}`
+                    )}
+                  </span>
+                  {getStatusBadge(selectedPayment.status, locale)}
                 </DialogTitle>
                 <DialogDescription>
-                  Registrado el {formatDate(selectedPayment.createdAt)}
+                  {pick("Registrado el", "Registered on")}{" "}
+                  {formatDate(selectedPayment.createdAt, locale)}
                 </DialogDescription>
               </DialogHeader>
 
               <div className="space-y-3 text-sm">
                 <div className="p-3 rounded-xl bg-muted/30 border border-border flex items-center justify-between">
-                  <span className="text-muted-foreground">Monto</span>
+                  <span className="text-muted-foreground">{pick("Monto", "Amount")}</span>
                   <span className="font-display text-xl text-foreground">
-                    {formatAmount(selectedPayment.amount, selectedPayment.currency)}
+                    {formatAmount(selectedPayment.amount, selectedPayment.currency, locale)}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="p-2.5 rounded-lg bg-muted/20">
-                    <p className="text-muted-foreground">Método</p>
+                    <p className="text-muted-foreground">{pick("Método", "Method")}</p>
                     <p className="font-medium mt-0.5">
-                      {formatMethodLabel(selectedPayment.paymentMethod)}
+                      {formatMethodLabel(selectedPayment.paymentMethod, locale)}
                     </p>
                   </div>
                   <div className="p-2.5 rounded-lg bg-muted/20">
-                    <p className="text-muted-foreground">Fecha de pago</p>
-                    <p className="font-medium mt-0.5">{formatDate(selectedPayment.paymentDate)}</p>
+                    <p className="text-muted-foreground">{pick("Fecha de pago", "Payment date")}</p>
+                    <p className="font-medium mt-0.5">
+                      {formatDate(selectedPayment.paymentDate, locale)}
+                    </p>
                   </div>
                   <div className="p-2.5 rounded-lg bg-muted/20">
-                    <p className="text-muted-foreground">Referencia</p>
+                    <p className="text-muted-foreground">{pick("Referencia", "Reference")}</p>
                     <p className="font-mono mt-0.5">{selectedPayment.reference || "—"}</p>
                   </div>
                   <div className="p-2.5 rounded-lg bg-muted/20">
-                    <p className="text-muted-foreground">Usuario</p>
+                    <p className="text-muted-foreground">{pick("Usuario", "User")}</p>
                     <p className="font-medium mt-0.5">#{selectedPayment.userId}</p>
                   </div>
                 </div>
 
                 {selectedPayment.notes && (
                   <div className="p-2.5 rounded-lg bg-muted/20 text-xs">
-                    <p className="text-muted-foreground mb-1">Notas</p>
+                    <p className="text-muted-foreground mb-1">{pick("Notas", "Notes")}</p>
                     <p>{selectedPayment.notes}</p>
                   </div>
                 )}
@@ -1225,12 +1336,12 @@ function PaymentsPage() {
                     className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline"
                   >
                     <Receipt className="h-3.5 w-3.5" />
-                    Ver comprobante adjunto
+                    {pick("Ver comprobante adjunto", "View attached receipt")}
                   </a>
                 )}
               </div>
 
-              {isAdmin && selectedPayment.status.toLowerCase() === "pendiente" && (
+              {isAdmin && isStatusPending(selectedPayment.status) && (
                 <DialogFooter className="gap-2">
                   <Button
                     type="button"
@@ -1241,7 +1352,7 @@ function PaymentsPage() {
                     }}
                     className="h-10 cursor-pointer"
                   >
-                    Rechazar
+                    {pick("Rechazar", "Reject")}
                   </Button>
                   <Button
                     type="button"
@@ -1252,7 +1363,7 @@ function PaymentsPage() {
                     }}
                     className="h-10 cursor-pointer"
                   >
-                    Aprobar pago
+                    {pick("Aprobar pago", "Approve payment")}
                   </Button>
                 </DialogFooter>
               )}
@@ -1272,15 +1383,22 @@ function PaymentsPage() {
               <AlertDialogHeader>
                 <AlertDialogTitle>
                   {statusActionTarget.nextStatus === 2
-                    ? `¿Confirmar aprobación del pago #${statusActionTarget.payment.id}?`
-                    : `¿Rechazar el pago #${statusActionTarget.payment.id}?`}
+                    ? pick(
+                        `¿Confirmar aprobación del pago #${statusActionTarget.payment.id}?`,
+                        `Confirm approval of payment #${statusActionTarget.payment.id}?`
+                      )
+                    : pick(
+                        `¿Rechazar el pago #${statusActionTarget.payment.id}?`,
+                        `Reject payment #${statusActionTarget.payment.id}?`
+                      )}
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Monto:{" "}
+                  {pick("Monto:", "Amount:")}{" "}
                   <strong>
                     {formatAmount(
                       statusActionTarget.payment.amount,
-                      statusActionTarget.payment.currency
+                      statusActionTarget.payment.currency,
+                      locale
                     )}
                   </strong>{" "}
                   • Ref: <strong>{statusActionTarget.payment.reference || "—"}</strong>
@@ -1289,12 +1407,15 @@ function PaymentsPage() {
 
               <div className="space-y-1.5">
                 <Label htmlFor="actionNotes" className="text-xs">
-                  Nota de confirmación / motivo (opcional)
+                  {pick(
+                    "Nota de confirmación / motivo (opcional)",
+                    "Confirmation note / reason (optional)"
+                  )}
                 </Label>
                 <Textarea
                   id="actionNotes"
                   rows={2}
-                  placeholder="Agregar observación..."
+                  placeholder={pick("Agregar observación...", "Add a note...")}
                   value={actionNotes}
                   onChange={(e) => setActionNotes(e.target.value)}
                   className="bg-input/60 resize-none"
@@ -1303,7 +1424,7 @@ function PaymentsPage() {
 
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={isUpdatingStatus} className="h-10">
-                  Cancelar
+                  {t("common.cancel")}
                 </AlertDialogCancel>
                 <AlertDialogAction
                   onClick={handleConfirmStatusUpdate}
@@ -1315,10 +1436,10 @@ function PaymentsPage() {
                   }
                 >
                   {isUpdatingStatus
-                    ? "Actualizando..."
+                    ? pick("Actualizando...", "Updating...")
                     : statusActionTarget.nextStatus === 2
-                      ? "Sí, aprobar"
-                      : "Sí, rechazar"}
+                      ? pick("Sí, aprobar", "Yes, approve")
+                      : pick("Sí, rechazar", "Yes, reject")}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </>

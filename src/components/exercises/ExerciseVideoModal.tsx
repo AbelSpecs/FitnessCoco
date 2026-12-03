@@ -2,8 +2,9 @@ import React, { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, VideoOff, X, Play, Dumbbell, AlertCircle } from "lucide-react";
+import { Loader2, VideoOff, Dumbbell, AlertCircle } from "lucide-react";
 import { getServeDownloadUrl } from "@/services/storage.service";
+import { useTranslation } from "@/i18n";
 
 export interface ExerciseVideoModalProps {
   exercise: {
@@ -29,6 +30,7 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t, pick } = useTranslation();
   const [activeVideoUrl, setActiveVideoUrl] = useState<string | null>(null);
   const [loadingVideo, setLoadingVideo] = useState<boolean>(false);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -71,13 +73,13 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
         if (url) {
           setActiveVideoUrl(url);
         } else {
-          setVideoError("No se pudo obtener el video demostrativo.");
+          setVideoError(t("exercises.videoFetchError"));
         }
       })
       .catch((err) => {
         if (!isMounted) return;
         console.error("Error al cargar URL del video:", err);
-        setVideoError("Error al cargar el video. Por favor intenta nuevamente.");
+        setVideoError(t("exercises.videoLoadError"));
       })
       .finally(() => {
         if (isMounted) setLoadingVideo(false);
@@ -86,7 +88,7 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, rawSource, ytId]);
+  }, [isOpen, rawSource, ytId, t]);
 
   if (!exercise) return null;
 
@@ -109,7 +111,7 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
                       {exercise.muscleGroupName}
                     </Badge>
                   )}
-                  <span className="text-xs text-muted-foreground">Video Demostrativo</span>
+                  <span className="text-xs text-muted-foreground">{t("video.previewTitle")}</span>
                 </div>
               </div>
             </div>
@@ -123,14 +125,14 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
               <iframe
                 className="h-full w-full"
                 src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0`}
-                title={`Video demostrativo de ${exercise.exerciseName}`}
+                title={t("exercises.demoVideoTitle", { name: exercise.exerciseName })}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
             ) : loadingVideo ? (
               <div className="flex flex-col items-center justify-center p-8 text-muted-foreground gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <p className="text-xs font-medium">Cargando video demostrativo...</p>
+                <p className="text-xs font-medium">{t("exercises.loadingVideo")}</p>
               </div>
             ) : videoError ? (
               <div className="flex flex-col items-center justify-center p-6 text-muted-foreground gap-2 text-center max-w-sm">
@@ -145,13 +147,13 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
                     getServeDownloadUrl(rawSource, true)
                       .then((url) => {
                         if (url) setActiveVideoUrl(url);
-                        else setVideoError("No se pudo obtener el video.");
+                        else setVideoError(t("exercises.videoFetchError"));
                       })
                       .finally(() => setLoadingVideo(false));
                   }}
                   className="mt-2 text-xs"
                 >
-                  Reintentar
+                  {t("common.retry")}
                 </Button>
               </div>
             ) : activeVideoUrl ? (
@@ -166,13 +168,13 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
                 onError={(e) => {
                   const err = e.currentTarget.error;
                   console.error("Error reproductor video:", err?.code, err?.message);
-                  setVideoError("El formato del video no pudo ser reproducido por el navegador.");
+                  setVideoError(t("exercises.videoFormatError"));
                 }}
               />
             ) : (
               <div className="text-center text-muted-foreground p-6">
                 <VideoOff className="h-10 w-10 mx-auto mb-2 text-muted-foreground/60" />
-                <p className="text-sm">No hay video disponible para este ejercicio.</p>
+                <p className="text-sm">{t("exercises.noVideoAvailable")}</p>
               </div>
             )}
           </div>
@@ -182,15 +184,19 @@ export const ExerciseVideoModal: React.FC<ExerciseVideoModalProps> = ({
             <div className="rounded-lg bg-card/60 border border-border/60 p-3 text-xs flex items-start gap-2">
               <AlertCircle className="h-4 w-4 text-primary shrink-0 mt-0.5" />
               <div>
-                <p className="font-semibold text-foreground">Indicaciones del Coach:</p>
-                <p className="text-muted-foreground leading-relaxed mt-0.5">{exercise.coachNotes}</p>
+                <p className="font-semibold text-foreground">
+                  {pick("Indicaciones del Coach:", "Coach notes:")}
+                </p>
+                <p className="text-muted-foreground leading-relaxed mt-0.5">
+                  {exercise.coachNotes}
+                </p>
               </div>
             </div>
           )}
 
           <div className="flex justify-end pt-1">
             <Button variant="outline" size="sm" onClick={onClose} className="text-xs">
-              Cerrar
+              {t("common.close")}
             </Button>
           </div>
         </div>

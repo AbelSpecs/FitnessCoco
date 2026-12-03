@@ -1,3 +1,6 @@
+import { pickLocale, type AppLocale } from "@/i18n";
+import { useLocaleStore } from "@/store/localeStore";
+
 /**
  * Utilidades puras para el formateo defensivo y cálculo de métricas antropométricas y clínicas
  * para la entidad Student (PyrosFit - Actividad T-19 / SCRUM-14).
@@ -17,27 +20,28 @@ export interface ClinicalTextResult {
 
 export interface BMIResult {
   bmi: number;
-  category: "Bajo peso" | "Normal" | "Sobrepeso" | "Obesidad";
+  category: string;
   variant: "default" | "success" | "warning" | "destructive";
 }
 
-/**
- * Formatea un valor métrico numérico con su unidad.
- * Si es nulo, indefinido, NaN o menor o igual a 0, retorna el fallback ("No registrado").
- */
 export function formatMetric(
   value: number | null | undefined,
   unit: string,
-  fallback = "No registrado",
+  fallback?: string,
+  locale?: AppLocale,
 ): MetricFormatResult {
+  const effectiveLocale = locale ?? useLocaleStore.getState().locale;
+  const effectiveFallback =
+    fallback ?? pickLocale("No registrado", "Not recorded", effectiveLocale);
+
   if (value === null || value === undefined || isNaN(value) || value <= 0) {
     return {
-      formatted: fallback,
+      formatted: effectiveFallback,
       hasValue: false,
     };
   }
 
-  const formattedNumber = value.toLocaleString("es-ES", {
+  const formattedNumber = value.toLocaleString(effectiveLocale === "en" ? "en-US" : "es-ES", {
     maximumFractionDigits: 1,
     minimumFractionDigits: 0,
   });
@@ -49,13 +53,10 @@ export function formatMetric(
   };
 }
 
-/**
- * Calcula el Índice de Masa Corporal (IMC) a partir del peso en kg y la altura en cm.
- * Retorna null si alguno de los valores es inválido o menor/igual a cero.
- */
 export function calculateBMI(
   weightKg?: number | null,
   heightCm?: number | null,
+  locale?: AppLocale,
 ): BMIResult | null {
   if (
     weightKg === null ||
@@ -80,27 +81,26 @@ export function calculateBMI(
   const bmi = Number(rawBmi.toFixed(1));
 
   if (bmi < 18.5) {
-    return { bmi, category: "Bajo peso", variant: "warning" };
+    return { bmi, category: pickLocale("Bajo peso", "Underweight", locale), variant: "warning" };
   } else if (bmi < 25) {
-    return { bmi, category: "Normal", variant: "success" };
+    return { bmi, category: pickLocale("Normal", "Normal", locale), variant: "success" };
   } else if (bmi < 30) {
-    return { bmi, category: "Sobrepeso", variant: "warning" };
+    return { bmi, category: pickLocale("Sobrepeso", "Overweight", locale), variant: "warning" };
   } else {
-    return { bmi, category: "Obesidad", variant: "destructive" };
+    return { bmi, category: pickLocale("Obesidad", "Obese", locale), variant: "destructive" };
   }
 }
 
-/**
- * Formatea campos de texto clínico como condiciones médicas, alergias o notas generales.
- * Filtra cadenas con solo espacios, valores nulos o placeholders como "-", "ninguna", "n/a".
- */
 export function formatClinicalText(
   text: string | null | undefined,
-  fallback = "Ninguna",
+  fallback?: string,
+  locale?: AppLocale,
 ): ClinicalTextResult {
+  const effectiveFallback = fallback ?? pickLocale("Ninguna", "None", locale);
+
   if (!text || typeof text !== "string") {
     return {
-      text: fallback,
+      text: effectiveFallback,
       hasValue: false,
       items: [],
     };
@@ -122,13 +122,12 @@ export function formatClinicalText(
     lower === "none"
   ) {
     return {
-      text: fallback,
+      text: effectiveFallback,
       hasValue: false,
       items: [],
     };
   }
 
-  // Dividir por comas, saltos de línea o punto y coma si el usuario ingresó una lista
   const items = clean
     .split(/[,;\n]+/)
     .map((item) => item.trim())
@@ -141,29 +140,58 @@ export function formatClinicalText(
   };
 }
 
-/**
- * Diccionario y formateador amigable para el nivel de actividad física.
- */
-const activityLabels: Record<string, { label: string; badge: string }> = {
-  sedentary: { label: "Sedentario", badge: "Poco o ningún ejercicio" },
-  light: { label: "Ligero", badge: "1-3 días por semana" },
-  moderate: { label: "Moderado", badge: "3-5 días por semana" },
-  very_active: { label: "Muy activo", badge: "6-7 días por semana" },
-  extra_active: { label: "Atleta / Intenso", badge: "Doble sesión diaria" },
+const activityLabels: Record<
+  string,
+  { labelEs: string; labelEn: string; badgeEs: string; badgeEn: string }
+> = {
+  sedentary: {
+    labelEs: "Sedentario",
+    labelEn: "Sedentary",
+    badgeEs: "Poco o ningún ejercicio",
+    badgeEn: "Little or no exercise",
+  },
+  light: {
+    labelEs: "Ligero",
+    labelEn: "Light",
+    badgeEs: "1-3 días por semana",
+    badgeEn: "1-3 days per week",
+  },
+  moderate: {
+    labelEs: "Moderado",
+    labelEn: "Moderate",
+    badgeEs: "3-5 días por semana",
+    badgeEn: "3-5 days per week",
+  },
+  very_active: {
+    labelEs: "Muy activo",
+    labelEn: "Very active",
+    badgeEs: "6-7 días por semana",
+    badgeEn: "6-7 days per week",
+  },
+  extra_active: {
+    labelEs: "Atleta / Intenso",
+    labelEn: "Athlete / Intense",
+    badgeEs: "Doble sesión diaria",
+    badgeEn: "Twice-daily training",
+  },
 };
 
-export function formatActivityLevel(level?: string | null): { label: string; detail?: string; hasValue: boolean } {
+export function formatActivityLevel(
+  level?: string | null,
+  locale?: AppLocale,
+): { label: string; detail?: string; hasValue: boolean } {
   if (!level || typeof level !== "string" || !level.trim()) {
-    return { label: "No especificado", hasValue: false };
+    return { label: pickLocale("No especificado", "Not specified", locale), hasValue: false };
   }
 
   const clean = level.trim();
   const key = clean.toLowerCase().replace(/\s+/g, "_");
 
   if (activityLabels[key]) {
+    const entry = activityLabels[key];
     return {
-      label: activityLabels[key].label,
-      detail: activityLabels[key].badge,
+      label: pickLocale(entry.labelEs, entry.labelEn, locale),
+      detail: pickLocale(entry.badgeEs, entry.badgeEn, locale),
       hasValue: true,
     };
   }
@@ -174,33 +202,64 @@ export function formatActivityLevel(level?: string | null): { label: string; det
   };
 }
 
-/**
- * Diccionario y formateador para la experiencia en el fitness.
- */
-const experienceLabels: Record<string, { label: string; detail?: string }> = {
-  beginner: { label: "Principiante", detail: "< 6 meses" },
-  novice: { label: "Novato", detail: "6 meses - 1 año" },
-  intermediate: { label: "Intermedio", detail: "1 - 3 años" },
-  advanced: { label: "Avanzado", detail: "> 3 años" },
-  expert: { label: "Experto / Competidor", detail: "Nivel competitivo" },
+const experienceLabels: Record<
+  string,
+  { labelEs: string; labelEn: string; detailEs?: string; detailEn?: string }
+> = {
+  beginner: {
+    labelEs: "Principiante",
+    labelEn: "Beginner",
+    detailEs: "< 6 meses",
+    detailEn: "< 6 months",
+  },
+  novice: {
+    labelEs: "Novato",
+    labelEn: "Novice",
+    detailEs: "6 meses - 1 año",
+    detailEn: "6 months - 1 year",
+  },
+  intermediate: {
+    labelEs: "Intermedio",
+    labelEn: "Intermediate",
+    detailEs: "1 - 3 años",
+    detailEn: "1 - 3 years",
+  },
+  advanced: {
+    labelEs: "Avanzado",
+    labelEn: "Advanced",
+    detailEs: "> 3 años",
+    detailEn: "> 3 years",
+  },
+  expert: {
+    labelEs: "Experto / Competidor",
+    labelEn: "Expert / Competitor",
+    detailEs: "Nivel competitivo",
+    detailEn: "Competitive level",
+  },
 };
 
-export function formatFitnessExperience(experience?: string | null): {
+export function formatFitnessExperience(
+  experience?: string | null,
+  locale?: AppLocale,
+): {
   label: string;
   detail?: string;
   hasValue: boolean;
 } {
   if (!experience || typeof experience !== "string" || !experience.trim()) {
-    return { label: "No especificado", hasValue: false };
+    return { label: pickLocale("No especificado", "Not specified", locale), hasValue: false };
   }
 
   const clean = experience.trim();
   const key = clean.toLowerCase().replace(/\s+/g, "_");
 
   if (experienceLabels[key]) {
+    const entry = experienceLabels[key];
     return {
-      label: experienceLabels[key].label,
-      detail: experienceLabels[key].detail,
+      label: pickLocale(entry.labelEs, entry.labelEn, locale),
+      detail: entry.detailEs
+        ? pickLocale(entry.detailEs, entry.detailEn || entry.detailEs, locale)
+        : undefined,
       hasValue: true,
     };
   }

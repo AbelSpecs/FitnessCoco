@@ -7,6 +7,7 @@ import {
   calculateRoutineDurationInMin,
   calculateRoutineDurationInSeconds,
 } from "@/helpers/studentsHelper";
+import { pickLocale } from "@/i18n";
 
 export const exercisesMapper = (
   apiRoutines: GetDailyStudentExerciseDto[],
@@ -86,7 +87,8 @@ export const historyExercisesMapper = (
     const muscleGroups = Array.from(
       new Set(exercises.map((e) => e.muscleGroupName).filter(Boolean)),
     );
-    const name = muscleGroups.length > 0 ? muscleGroups.join(" & ") : "Rutina";
+    const name =
+      muscleGroups.length > 0 ? muscleGroups.join(" & ") : pickLocale("Rutina", "Workout");
     const seconds = calculateRoutineDurationInSeconds(exercises as any) || 1;
 
     return {
@@ -116,7 +118,7 @@ export const streakHistoryMapper = (streakHistoryLogs: StreakHistoryLogDto[]): H
     const formattedDate = rawDate.includes("T") ? rawDate.split("T")[0] : rawDate;
 
     return {
-      name: log.activityTypeName || "Entrenamiento",
+      name: log.activityTypeName || pickLocale("Entrenamiento", "Workout"),
       date: formattedDate,
       seconds: 1, // En caso de no tener tiempo se coloca 1s
       min: 0,
@@ -170,7 +172,8 @@ export const riskRadarStudentsMapper = (riskRadarList?: RiskRadarStudentDto[]): 
   }
 
   return riskRadarList.map((item) => {
-    const studentName = item.studentName || `Alumno #${item.studentId}`;
+    const studentName =
+      item.studentName || pickLocale(`Alumno #${item.studentId}`, `Student #${item.studentId}`);
     const nameParts = studentName.trim().split(/\s+/);
     const initials =
       nameParts.length >= 2
@@ -180,13 +183,13 @@ export const riskRadarStudentsMapper = (riskRadarList?: RiskRadarStudentDto[]): 
     const daysInactive = item.daysInactive ?? 0;
     let lastWorkout = "";
     if (daysInactive === 0) {
-      lastWorkout = "Hoy";
+      lastWorkout = pickLocale("Hoy", "Today");
     } else if (daysInactive === 1) {
-      lastWorkout = "Ayer";
+      lastWorkout = pickLocale("Ayer", "Yesterday");
     } else if (daysInactive >= 999) {
-      lastWorkout = "Sin actividad";
+      lastWorkout = pickLocale("Sin actividad", "No activity");
     } else {
-      lastWorkout = `Hace ${daysInactive} días`;
+      lastWorkout = pickLocale(`Hace ${daysInactive} días`, `${daysInactive} days ago`);
     }
 
     let risk: "high" | "medium" | "low" = "low";

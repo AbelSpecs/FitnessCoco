@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dumbbell } from "lucide-react";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
 import { City, PhoneCode } from "@/types/general";
 import { getCities } from "@/services/general.service";
@@ -11,13 +10,14 @@ import { RegisterCredentials } from "@/types/auth";
 import { age } from "@/utils/age";
 import { notify } from "@/components/NotificationCenter";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Goal, goalLabels } from "@/types/goals";
+import { Goal, getGoalLabel, goalLabels } from "@/types/goals";
 import DatePicker from "@/components/DatePicker";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { CountryDto } from "@/dtos/countryDto";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useTranslation } from "@/i18n";
 import {
   cleanPhoneNumber,
-  findPlaceHolder,
   formatPhoneNumber,
   getPhoneConfig,
   validatePhoneNumber,
@@ -44,6 +44,7 @@ export function RegistrationForm({
   successMessage,
   onSubmit,
 }: RegistrationFormProps) {
+  const { t, pick, locale } = useTranslation();
   const [step, setStep] = useState(1);
   const [cities, setCities] = useState<City[]>([]);
   const [goal, setGoal] = useState<Goal | null>(null);
@@ -120,82 +121,103 @@ export function RegistrationForm({
     e.preventDefault();
 
     if (!registerForm.firstName!.trim()) {
-      notify.error("Error", `El nombre es obligatorio`);
+      notify.error(t("common.error"), pick("El nombre es obligatorio", "First name is required"));
       return;
     }
     if (!registerForm.lastName!.trim()) {
-      notify.error("Error", `El apellido es obligatorio`);
+      notify.error(t("common.error"), pick("El apellido es obligatorio", "Last name is required"));
       return;
     }
     if (!registerForm.email!.trim()) {
-      notify.error("Error", `El email es obligatorio`);
+      notify.error(t("common.error"), pick("El email es obligatorio", "Email is required"));
       return;
     }
     if (!emailRegex.test(registerForm.email!)) {
-      notify.error("Error", `Introduce un correo electrónico válido`);
+      notify.error(t("common.error"), t("auth.forgotInvalidEmail"));
       return;
     }
     if (!registerForm.userName!.trim()) {
-      notify.error("Error", `El usuario es obligatorio`);
+      notify.error(t("common.error"), t("auth.usernameRequired"));
       return;
     }
     if (registerForm.password !== registerForm.confirmPassword) {
-      notify.error("Error", `Las contraseñas no coinciden`);
+      notify.error(t("common.error"), t("auth.resetPasswordMismatch"));
       return;
     }
     if (registerForm.password!.length < 8) {
-      notify.error("Error", `La contraseña debe tener al menos 8 caracteres`);
+      notify.error(t("common.error"), t("auth.resetPasswordMin"));
       return;
     }
 
     if (!registerForm.countryId) {
-      notify.error("Error", `Selecciona un País`);
+      notify.error(t("common.error"), pick("Selecciona un país", "Select a country"));
       setStep(2);
       return;
     }
     if (!registerForm.phoneCode!.trim()) {
-      notify.error("Error", `El código de teléfono es obligatorio`);
+      notify.error(
+        t("common.error"),
+        pick("El código de teléfono es obligatorio", "Phone country code is required"),
+      );
       setStep(2);
       return;
     }
     const phoneValidation = validatePhoneNumber(
       registerForm.partialPhoneNumber,
-      currentPhoneConfig
+      currentPhoneConfig,
     );
     if (!phoneValidation.isValid) {
-      notify.error("Error", phoneValidation.message || "El teléfono es obligatorio");
+      notify.error(
+        t("common.error"),
+        phoneValidation.message || pick("El teléfono es obligatorio", "Phone number is required"),
+      );
       setStep(2);
       return;
     }
     if (!registerForm.cityId) {
-      notify.error("Error", `Selecciona una Ciudad`);
+      notify.error(t("common.error"), pick("Selecciona una ciudad", "Select a city"));
       return;
     }
     if (!registerForm.address!.trim()) {
-      notify.error("Error", `La dirección es obligatoria`);
+      notify.error(t("common.error"), pick("La dirección es obligatoria", "Address is required"));
       return;
     }
     const ageNum = age(registerForm.birthdate);
     if (!ageNum || ageNum < 10 || ageNum > 120) {
-      notify.error("Error", `Ingresa una fecha de nacimiento válida`);
+      notify.error(
+        t("common.error"),
+        pick("Ingresa una fecha de nacimiento válida", "Enter a valid date of birth"),
+      );
       return;
     }
 
     if (type === "student") {
       const weightValue = registerForm.weight ? Number(registerForm.weight) : NaN;
       if (isNaN(weightValue)) {
-        notify.error("Error", `El peso es obligatorio`);
+        notify.error(t("common.error"), pick("El peso es obligatorio", "Weight is required"));
         return;
       }
       const MIN_WEIGHT = 30;
       const MAX_WEIGHT = 300;
       if (weightValue < MIN_WEIGHT || weightValue > MAX_WEIGHT) {
-        notify.error("Error", `El peso debe estar entre ${MIN_WEIGHT} y ${MAX_WEIGHT} kg`);
+        notify.error(
+          t("common.error"),
+          pick(
+            `El peso debe estar entre ${MIN_WEIGHT} y ${MAX_WEIGHT} kg`,
+            `Weight must be between ${MIN_WEIGHT} and ${MAX_WEIGHT} kg`,
+          ),
+        );
         return;
       }
       const selectedGoal = registerForm.fitnessGoal || goal;
       if (!selectedGoal || !selectedGoal.toString().trim()) {
-        notify.error("Error", "Debes seleccionar al menos un objetivo para continuar");
+        notify.error(
+          t("common.error"),
+          pick(
+            "Debes seleccionar al menos un objetivo para continuar",
+            "Please select a fitness goal to continue",
+          ),
+        );
         return;
       }
     }
@@ -203,7 +225,10 @@ export function RegistrationForm({
     setLoading(true);
 
     try {
-      const formDataToSubmit = { ...registerForm };
+      const formDataToSubmit: RegisterCredentials = {
+        ...registerForm,
+        preferredLanguage: locale,
+      };
       const cleanDigits = cleanPhoneNumber(formDataToSubmit.partialPhoneNumber);
       formDataToSubmit.partialPhoneNumber = cleanDigits;
       formDataToSubmit.phoneNumber = formDataToSubmit.phoneCode
@@ -222,16 +247,19 @@ export function RegistrationForm({
   if (success) {
     return (
       <div
-        className="min-h-screen flex items-center justify-center bg-background px-4"
+        className="relative min-h-screen flex items-center justify-center bg-background px-4"
         style={{ backgroundImage: "var(--gradient-mesh)", backgroundAttachment: "fixed" }}
       >
+        <div className="fixed top-4 right-4 z-20">
+          <LanguageSwitcher variant="pill" />
+        </div>
         <div className="w-full max-w-md">
           <div className="rounded-2xl border border-border bg-card/80 backdrop-blur-md p-8 shadow-elevated text-center space-y-4">
             <PyrosLogo variant="icon" size="xl" iconClassName="h-16 w-16 mx-auto" />
             <h2 className="text-xl font-semibold">{successTitle}</h2>
             <p className="text-sm text-muted-foreground">{successMessage(registerForm)}</p>
             <Link to="/login" className="text-primary font-medium hover:underline text-sm">
-              Volver a iniciar sesión
+              {t("auth.forgotBackToLogin")}
             </Link>
           </div>
         </div>
@@ -241,9 +269,13 @@ export function RegistrationForm({
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center bg-background px-4"
+      className="relative min-h-screen flex items-center justify-center bg-background px-4 py-10"
       style={{ backgroundImage: "var(--gradient-mesh)", backgroundAttachment: "fixed" }}
     >
+      <div className="fixed top-4 right-4 z-20">
+        <LanguageSwitcher variant="pill" />
+      </div>
+
       <div className="w-full max-w-md space-y-8">
         <div className="flex flex-col items-center gap-3">
           <PyrosLogo variant="icon" size="xl" iconClassName="h-16 w-16" />
@@ -255,7 +287,7 @@ export function RegistrationForm({
               rel="noopener noreferrer"
               className="inline-block text-xs text-muted-foreground uppercase tracking-[0.25em] mt-1 hover:text-primary transition-colors cursor-pointer"
             >
-              by GeekSolutions
+              {t("common.byGeekSolutions")}
             </a>
           </div>
         </div>
@@ -270,15 +302,18 @@ export function RegistrationForm({
             {step === 1 && (
               <>
                 <p className="text-sm text-center text-muted-foreground mt-1">
-                  Paso 1 de {totalSteps}: Información básica
+                  {pick(
+                    `Paso 1 de ${totalSteps}: Información básica`,
+                    `Step 1 of ${totalSteps}: Basic information`,
+                  )}
                 </p>
                 <div className="space-y-2">
                   <div>
-                    <Label htmlFor="firstName">Nombre</Label>
+                    <Label htmlFor="firstName">{pick("Nombre", "First name")}</Label>
                     <Input
                       id="firstName"
                       type="text"
-                      placeholder="Nombre"
+                      placeholder={pick("Nombre", "First name")}
                       value={registerForm.firstName}
                       onChange={(e) =>
                         setRegisterForm({ ...registerForm, firstName: e.target.value })
@@ -288,11 +323,11 @@ export function RegistrationForm({
                     />
                   </div>
                   <div>
-                    <Label htmlFor="lastName">Apellido</Label>
+                    <Label htmlFor="lastName">{pick("Apellido", "Last name")}</Label>
                     <Input
                       id="lastName"
                       type="text"
-                      placeholder="Apellido"
+                      placeholder={pick("Apellido", "Last name")}
                       value={registerForm.lastName}
                       onChange={(e) =>
                         setRegisterForm({ ...registerForm, lastName: e.target.value })
@@ -303,11 +338,11 @@ export function RegistrationForm({
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">{pick("Email", "Email")}</Label>
                   <Input
                     id="email"
                     type="email"
-                    placeholder="tu@email.com"
+                    placeholder={t("auth.forgotEmailPlaceholder")}
                     value={registerForm.email}
                     onChange={(e) => setRegisterForm({ ...registerForm, email: e.target.value })}
                     required
@@ -315,11 +350,11 @@ export function RegistrationForm({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="userName">Usuario</Label>
+                  <Label htmlFor="userName">{t("auth.usernameLabel")}</Label>
                   <Input
                     id="userName"
                     type="text"
-                    placeholder="Nombre de usuario"
+                    placeholder={pick("Nombre de usuario", "Username")}
                     value={registerForm.userName}
                     onChange={(e) => setRegisterForm({ ...registerForm, userName: e.target.value })}
                     required
@@ -327,7 +362,7 @@ export function RegistrationForm({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="password">Contraseña</Label>
+                  <Label htmlFor="password">{t("auth.passwordLabel")}</Label>
                   <Input
                     id="password"
                     type="password"
@@ -335,12 +370,14 @@ export function RegistrationForm({
                     value={registerForm.password}
                     onChange={(e) => setRegisterForm({ ...registerForm, password: e.target.value })}
                     required
-                    autoComplete="new password"
+                    autoComplete="new-password"
                     className="bg-input/60"
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="confirmPassword">Confirmar contraseña</Label>
+                  <Label htmlFor="confirmPassword">
+                    {pick("Confirmar contraseña", "Confirm password")}
+                  </Label>
                   <Input
                     id="confirmPassword"
                     type="password"
@@ -350,7 +387,7 @@ export function RegistrationForm({
                       setRegisterForm({ ...registerForm, confirmPassword: e.target.value })
                     }
                     required
-                    autoComplete="new password"
+                    autoComplete="new-password"
                     className="bg-input/60"
                   />
                 </div>
@@ -362,21 +399,26 @@ export function RegistrationForm({
                   onClick={handleNextStep}
                   disabled={loading}
                 >
-                  {"Siguiente"}
+                  {t("common.next")}
                 </Button>
               </>
             )}
             {step === 2 && (
               <>
                 <p className="text-sm text-center text-muted-foreground mt-1">
-                  Paso 2 de {totalSteps}: Información adicional
+                  {pick(
+                    `Paso 2 de ${totalSteps}: Información adicional`,
+                    `Step 2 of ${totalSteps}: Additional information`,
+                  )}
                 </p>
                 <div className="space-y-2">
-                  <Label htmlFor="birthdate">Fecha de Nacimiento</Label>
+                  <Label htmlFor="birthdate">
+                    {pick("Fecha de Nacimiento", "Date of Birth")}
+                  </Label>
                   <DatePicker
                     value={registerForm.birthdate}
                     onChange={(e) => setRegisterForm({ ...registerForm, birthdate: e! })}
-                    placeholder="Fecha de Nacimiento"
+                    placeholder={pick("Fecha de Nacimiento", "Date of Birth")}
                     startMonth={new Date(1950, 0)}
                     endMonth={new Date()}
                     disabled={{ after: new Date() }}
@@ -384,10 +426,10 @@ export function RegistrationForm({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="country">Pais</Label>
+                  <Label htmlFor="country">{pick("País", "Country")}</Label>
                   <SearchableSelect
                     value={registerForm.countryId ? String(registerForm.countryId) : ""}
-                    placeholder="Selecciona tu país"
+                    placeholder={pick("Selecciona tu país", "Select your country")}
                     options={countries.map((c) => ({ value: c.id.toString(), label: c.name }))}
                     onValueChange={(value) => {
                       handleCities(Number(value));
@@ -396,10 +438,10 @@ export function RegistrationForm({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="city">Ciudad</Label>
+                  <Label htmlFor="city">{pick("Ciudad", "City")}</Label>
                   <SearchableSelect
                     value={registerForm.cityId ? String(registerForm.cityId) : ""}
-                    placeholder="Selecciona la ciudad"
+                    placeholder={pick("Selecciona la ciudad", "Select your city")}
                     options={cities.map((c) => ({ value: c.id.toString(), label: c.name }))}
                     onValueChange={(value) => {
                       setRegisterForm({ ...registerForm, cityId: Number(value) });
@@ -408,17 +450,8 @@ export function RegistrationForm({
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="phoneNumber">Teléfono</Label>
+                  <Label htmlFor="phoneNumber">{pick("Teléfono", "Phone")}</Label>
                   <div className="flex">
-                    {/* <SearchableSelect
-                      value={registerForm.phoneCode ? String(registerForm.phoneCode) : ""}
-                      placeholder="Selecciona el Código"
-                      options={phoneCodes.map((p) => ({ value: p.id.toString(), label: p.code }))}
-                      onValueChange={(value) => {
-                        setRegisterForm({ ...registerForm, phoneCode: value });
-                      }}
-                      className="w-25 mt-1.5 bg-background/60 border-border focus:ring-primary/40 hover:text-white"
-                    /> */}
                     <Input
                       id="phoneCode"
                       type="text"
@@ -436,10 +469,12 @@ export function RegistrationForm({
                         registerForm.phonePlaceHolder ||
                         (registerForm.countryId
                           ? currentPhoneConfig.placeholder
-                          : "Selecciona tu país")
+                          : pick("Selecciona tu país", "Select your country"))
                       }
                       value={registerForm.partialPhoneNumber}
-                      maxLength={currentPhoneConfig.placeholder.length || currentPhoneConfig.digits + 4}
+                      maxLength={
+                        currentPhoneConfig.placeholder.length || currentPhoneConfig.digits + 4
+                      }
                       disabled={!registerForm.countryId && !registerForm.phoneCode}
                       onChange={(e) => {
                         const formatted = formatPhoneNumber(e.target.value, currentPhoneConfig);
@@ -458,11 +493,11 @@ export function RegistrationForm({
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="address">Dirección</Label>
+                  <Label htmlFor="address">{pick("Dirección", "Address")}</Label>
                   <Input
                     id="address"
                     type="text"
-                    placeholder="Dirección"
+                    placeholder={pick("Dirección", "Address")}
                     value={registerForm.address}
                     onChange={(e) => setRegisterForm({ ...registerForm, address: e.target.value })}
                     required
@@ -478,7 +513,7 @@ export function RegistrationForm({
                     onClick={handlePreviousStep}
                     disabled={loading}
                   >
-                    {"Anterior"}
+                    {t("common.previous")}
                   </Button>
                   {type === "student" ? (
                     <Button
@@ -489,7 +524,7 @@ export function RegistrationForm({
                       onClick={handleNextStep}
                       disabled={loading}
                     >
-                      {"Siguiente"}
+                      {t("common.next")}
                     </Button>
                   ) : (
                     <Button
@@ -499,7 +534,7 @@ export function RegistrationForm({
                       className="flex-1"
                       disabled={loading}
                     >
-                      {loading ? "Registrando..." : "Registrar"}
+                      {loading ? pick("Registrando…", "Registering…") : pick("Registrar", "Sign up")}
                     </Button>
                   )}
                 </div>
@@ -508,16 +543,19 @@ export function RegistrationForm({
             {step === 3 && type === "student" && (
               <>
                 <p className="text-sm text-center text-muted-foreground mt-1">
-                  Paso 3 de 3: Información sobre el entrenamiento
+                  {pick(
+                    "Paso 3 de 3: Información sobre el entrenamiento",
+                    "Step 3 of 3: Training information",
+                  )}
                 </p>
                 <div className="space-y-2">
-                  <Label htmlFor="weight">Peso</Label>
+                  <Label htmlFor="weight">{pick("Peso", "Weight")}</Label>
                   <Input
                     id="weight"
                     type="number"
                     step="any"
                     min="0"
-                    placeholder="Peso (kg)"
+                    placeholder={pick("Peso (kg)", "Weight (kg)")}
                     value={registerForm.weight ? registerForm.weight : ""}
                     onChange={(e) =>
                       setRegisterForm({
@@ -529,7 +567,7 @@ export function RegistrationForm({
                     className="bg-input/60"
                   />
                 </div>
-                <Label>Objetivos</Label>
+                <Label>{pick("Objetivos", "Goals")}</Label>
                 <RadioGroup
                   value={registerForm?.fitnessGoal as Goal}
                   onValueChange={(v) => {
@@ -549,7 +587,9 @@ export function RegistrationForm({
                         }`}
                       >
                         <RadioGroupItem value={g} id={g} className="h-4 w-4 border-current" />
-                        <span className="text-sm font-medium leading-none">{goalLabels[g]}</span>
+                        <span className="text-sm font-medium leading-none">
+                          {getGoalLabel(g, locale)}
+                        </span>
                       </div>
                     );
                   })}
@@ -563,7 +603,7 @@ export function RegistrationForm({
                     onClick={handlePreviousStep}
                     disabled={loading}
                   >
-                    {"Anterior"}
+                    {t("common.previous")}
                   </Button>
                   <Button
                     type="submit"
@@ -572,7 +612,7 @@ export function RegistrationForm({
                     className="flex-1"
                     disabled={loading}
                   >
-                    {loading ? "Registrando..." : "Registrar"}
+                    {loading ? pick("Registrando…", "Registering…") : pick("Registrar", "Sign up")}
                   </Button>
                 </div>
               </>
@@ -580,21 +620,21 @@ export function RegistrationForm({
           </form>
 
           <p className="text-center text-xs text-muted-foreground/80 px-2">
-            Al registrarte aceptas nuestros{" "}
+            {pick("Al registrarte aceptas nuestros ", "By signing up you agree to our ")}
             <Link to="/terms" target="_blank" className="text-primary hover:underline font-medium">
-              Términos y Condiciones
+              {t("auth.termsLink")}
             </Link>{" "}
-            y{" "}
+            {pick("y ", "and ")}
             <Link to="/terms" target="_blank" className="text-primary hover:underline font-medium">
-              Política de Privacidad
+              {t("auth.privacyLink")}
             </Link>
             .
           </p>
 
           <p className="text-center text-sm text-muted-foreground">
-            ¿Ya tienes cuenta?{" "}
+            {t("auth.registerHaveAccount")}{" "}
             <Link to="/login" className="text-primary font-medium hover:underline">
-              Inicia sesión
+              {t("auth.registerSignIn")}
             </Link>
           </p>
         </div>

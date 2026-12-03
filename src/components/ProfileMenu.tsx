@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/authStore";
 import StorageImage from "@/components/StorageImage";
 import { getUser } from "@/services/user.service";
 import { getServeUrl } from "@/services/storage.service";
+import { useTranslation } from "@/i18n";
 
 interface ProfileMenuProps {
   initial: string;
@@ -20,6 +21,7 @@ export function ProfileMenu({ initial, size = "md", align = "right" }: ProfileMe
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { logout, user } = useAuthStore();
+  const { t } = useTranslation();
 
   // 1. Cargar imagen de perfil desde la API una vez iniciada la sesión
   useEffect(() => {
@@ -110,7 +112,7 @@ export function ProfileMenu({ initial, size = "md", align = "right" }: ProfileMe
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Menú de perfil"
+        aria-label={t("nav.profileMenu")}
         className={cn(
           "rounded-full bg-card/80 backdrop-blur-md border border-border/60 flex items-center justify-center font-display shrink-0 ring-offset-2 ring-offset-background transition-all hover:shadow-glow focus:outline-none focus:ring-2 focus:ring-primary overflow-hidden",
           avatarSize,
@@ -161,9 +163,11 @@ export function ProfileMenu({ initial, size = "md", align = "right" }: ProfileMe
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-                Sesión activa
+                {t("nav.activeSession")}
               </p>
-              <p className="text-sm font-medium truncate">{user?.firstName || "Usuario"}</p>
+              <p className="text-sm font-medium truncate">
+                {user?.firstName || t("common.user")}
+              </p>
             </div>
           </div>
           <div className="p-1 space-y-0.5">
@@ -174,7 +178,7 @@ export function ProfileMenu({ initial, size = "md", align = "right" }: ProfileMe
               className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg text-foreground hover:bg-card transition-colors"
             >
               <FileText className="h-4 w-4 text-muted-foreground" />
-              <span className="font-medium">Términos & Privacidad</span>
+              <span className="font-medium">{t("nav.termsAndPrivacy")}</span>
             </Link>
             <button
               type="button"
@@ -183,7 +187,7 @@ export function ProfileMenu({ initial, size = "md", align = "right" }: ProfileMe
               className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg text-foreground hover:bg-destructive/15 hover:text-destructive transition-colors"
             >
               <LogOut className="h-4 w-4" />
-              <span className="font-medium">Cerrar sesión</span>
+              <span className="font-medium">{t("nav.logout")}</span>
             </button>
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, AlertTriangle, Info, Trash2, RefreshCw, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { pickLocale, useTranslation } from "@/i18n";
 
 export type NotificationKind =
   | "success"
@@ -45,52 +46,82 @@ export const notify = {
     push({ kind: "error", title, description, duration: 6000 }),
   info: (title: string, description?: string) => push({ kind: "info", title, description }),
   warning: (title: string, description?: string) => push({ kind: "warning", title, description }),
-  created: (title = "Registro creado", description?: string) =>
-    push({ kind: "created", title, description }),
-  updated: (title = "Registro actualizado", description?: string) =>
-    push({ kind: "updated", title, description }),
-  deleted: (title = "Registro eliminado", description?: string) =>
-    push({ kind: "deleted", title, description }),
+  created: (title?: string, description?: string) =>
+    push({
+      kind: "created",
+      title: title ?? pickLocale("Registro creado", "Record created"),
+      description,
+    }),
+  updated: (title?: string, description?: string) =>
+    push({
+      kind: "updated",
+      title: title ?? pickLocale("Registro actualizado", "Record updated"),
+      description,
+    }),
+  deleted: (title?: string, description?: string) =>
+    push({
+      kind: "deleted",
+      title: title ?? pickLocale("Registro eliminado", "Record deleted"),
+      description,
+    }),
   dismiss,
 };
 const KIND_META: Record<
   NotificationKind,
-  { icon: typeof CheckCircle2; ring: string; iconColor: string; label: string }
+  { icon: typeof CheckCircle2; ring: string; iconColor: string; labelEs: string; labelEn: string }
 > = {
   success: {
     icon: CheckCircle2,
     ring: "ring-success/40",
     iconColor: "text-success",
-    label: "Éxito",
+    labelEs: "Éxito",
+    labelEn: "Success",
   },
-  created: { icon: Plus, ring: "ring-primary/40", iconColor: "text-primary-glow", label: "Creado" },
+  created: {
+    icon: Plus,
+    ring: "ring-primary/40",
+    iconColor: "text-primary-glow",
+    labelEs: "Creado",
+    labelEn: "Created",
+  },
   updated: {
     icon: RefreshCw,
     ring: "ring-primary/40",
     iconColor: "text-primary-glow",
-    label: "Actualizado",
+    labelEs: "Actualizado",
+    labelEn: "Updated",
   },
   deleted: {
     icon: Trash2,
     ring: "ring-destructive/40",
     iconColor: "text-destructive",
-    label: "Eliminado",
+    labelEs: "Eliminado",
+    labelEn: "Deleted",
   },
   error: {
     icon: AlertTriangle,
     ring: "ring-destructive/40",
     iconColor: "text-destructive",
-    label: "Error",
+    labelEs: "Error",
+    labelEn: "Error",
   },
   warning: {
     icon: AlertTriangle,
     ring: "ring-warning/40",
     iconColor: "text-warning",
-    label: "Aviso",
+    labelEs: "Aviso",
+    labelEn: "Warning",
   },
-  info: { icon: Info, ring: "ring-primary/30", iconColor: "text-primary-glow", label: "Info" },
+  info: {
+    icon: Info,
+    ring: "ring-primary/30",
+    iconColor: "text-primary-glow",
+    labelEs: "Info",
+    labelEn: "Info",
+  },
 };
 export function NotificationCenter() {
+  const { pick } = useTranslation();
   const [list, setList] = useState<NotificationItem[]>(items);
   useEffect(() => {
     const l: Listener = (next) => setList([...next]);
@@ -103,7 +134,7 @@ export function NotificationCenter() {
   return (
     <div
       aria-live="polite"
-      aria-label="Notificaciones"
+      aria-label={pick("Notificaciones", "Notifications")}
       className="fixed z-[100] top-8 right-4 sm:top-6 sm:right-6 flex flex-col gap-3 w-[calc(100vw-2rem)] sm:w-96 pointer-events-none"
     >
       {list.map((n) => {
@@ -131,7 +162,7 @@ export function NotificationCenter() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">
-                  {meta.label}
+                  {pick(meta.labelEs, meta.labelEn)}
                 </p>
                 <p className="font-display text-lg leading-tight text-foreground truncate">
                   {n.title}
@@ -143,7 +174,7 @@ export function NotificationCenter() {
               <button
                 type="button"
                 onClick={() => dismiss(n.id)}
-                aria-label="Cerrar notificación"
+                aria-label={pick("Cerrar notificación", "Close notification")}
                 className="text-muted-foreground hover:text-foreground transition-colors p-1 -m-1 rounded-md"
               >
                 <X className="h-4 w-4" />

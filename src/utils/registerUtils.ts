@@ -1,3 +1,5 @@
+import { pickLocale } from "@/i18n";
+
 export interface CountryPhoneConfig {
   countryName: string;
   phoneCode: string;
@@ -138,17 +140,23 @@ export const validatePhoneNumber = (
 ): { isValid: boolean; message?: string } => {
   const clean = cleanPhoneNumber(phone);
   if (!clean) {
-    return { isValid: false, message: "El teléfono es obligatorio" };
+    return {
+      isValid: false,
+      message: pickLocale("El teléfono es obligatorio", "Phone number is required"),
+    };
   }
 
   if (clean.length !== config.digits) {
     const countryLabel =
       config.countryName !== "Default"
         ? config.countryName
-        : config.phoneCode || "el país seleccionado";
+        : config.phoneCode || pickLocale("el país seleccionado", "the selected country");
     return {
       isValid: false,
-      message: `El número de teléfono debe tener ${config.digits} dígitos para ${countryLabel}`,
+      message: pickLocale(
+        `El número de teléfono debe tener ${config.digits} dígitos para ${countryLabel}`,
+        `Phone number must have ${config.digits} digits for ${countryLabel}`
+      ),
     };
   }
 

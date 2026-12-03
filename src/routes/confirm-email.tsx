@@ -2,10 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dumbbell, CheckCircle2, AlertTriangle, ArrowRight, RefreshCw, Flame, Sparkles } from "lucide-react";
+import { CheckCircle2, AlertTriangle, ArrowRight, RefreshCw, Flame, Sparkles } from "lucide-react";
 import { confirmEmail } from "@/services/auth.service";
 import { notify } from "@/components/NotificationCenter";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { translate, useTranslation } from "@/i18n";
 
 interface ConfirmEmailSearch {
   userId?: string;
@@ -23,11 +25,8 @@ export const Route = createFileRoute("/confirm-email")({
   },
   head: () => ({
     meta: [
-      { title: "Activar cuenta — PyrosFit" },
-      {
-        name: "description",
-        content: "Confirma tu dirección de correo electrónico y activa tu cuenta de entrenamiento en PyrosFit.",
-      },
+      { title: translate("auth.confirmMetaTitle") },
+      { name: "description", content: translate("auth.confirmMetaDesc") },
     ],
   }),
   component: ConfirmEmailPage,
@@ -37,6 +36,7 @@ type StatusState = "validating" | "success" | "error";
 
 function ConfirmEmailPage() {
   const { userId, token, code } = Route.useSearch();
+  const { t, pick } = useTranslation();
   const [status, setStatus] = useState<StatusState>("validating");
   const [errorMessage, setErrorMessage] = useState<string>("");
 
@@ -49,7 +49,7 @@ function ConfirmEmailPage() {
       if (!activeToken) {
         if (isMounted) {
           setStatus("error");
-          setErrorMessage("El enlace no contiene el token o código de activación requerido.");
+          setErrorMessage(translate("auth.confirmMissingToken"));
         }
         return;
       }
@@ -64,7 +64,7 @@ function ConfirmEmailPage() {
 
         if (isMounted) {
           setStatus("success");
-          notify.success("¡Cuenta activada!", "Tu correo ha sido confirmado correctamente.");
+          notify.success(translate("auth.confirmSuccessTitle"), translate("auth.confirmSuccessDesc"));
         }
       } catch (error: any) {
         if (isMounted) {
@@ -72,7 +72,7 @@ function ConfirmEmailPage() {
           const apiMessage =
             error.response?.data?.message ||
             error.response?.data?.title ||
-            "El enlace de activación ha expirado o ya ha sido utilizado.";
+            translate("auth.confirmErrorDesc");
           setErrorMessage(apiMessage);
         }
       }
@@ -87,23 +87,23 @@ function ConfirmEmailPage() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-center items-center px-4 sm:px-6 relative overflow-hidden">
-      {/* Background Mesh Gradient */}
+      <div className="fixed top-4 right-4 z-20">
+        <LanguageSwitcher variant="pill" />
+      </div>
+
       <div className="absolute inset-0 bg-gradient-mesh opacity-60 pointer-events-none" />
 
       <div className="relative w-full max-w-md my-8">
-        {/* Brand Header */}
         <div className="text-center mb-6 sm:mb-8">
           <Link to="/" className="inline-flex items-center gap-2 mb-3 group">
             <PyrosLogo variant="full" size="md" />
           </Link>
           <p className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-primary-glow font-medium">
-            Activación de Cuenta
+            {pick("Activación de Cuenta", "Account Activation")}
           </p>
         </div>
 
-        {/* Dynamic State Card */}
         <Card className="p-6 sm:p-8 bg-gradient-card border-border shadow-elevated relative overflow-hidden">
-          {/* STATE 1: VALIDATING */}
           {status === "validating" && (
             <div className="flex flex-col items-center text-center py-4 sm:py-6 animate-in fade-in duration-300">
               <div className="relative mb-6">
@@ -114,20 +114,19 @@ function ConfirmEmailPage() {
               </div>
 
               <h1 className="font-display text-2xl sm:text-3xl mb-2 text-foreground">
-                Validando tu cuenta...
+                {t("auth.confirmVerifying")}
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground max-w-xs leading-relaxed">
-                Estamos verificando tu enlace de activación en nuestros servidores. Solo tomará unos segundos.
+                {t("auth.confirmVerifyingDesc")}
               </p>
 
               <div className="mt-8 flex items-center gap-2 text-xs text-muted-foreground/80">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin text-primary-glow" />
-                <span>Procesando confirmación segura</span>
+                <span>{pick("Procesando confirmación segura", "Processing secure verification")}</span>
               </div>
             </div>
           )}
 
-          {/* STATE 2: SUCCESS */}
           {status === "success" && (
             <div className="flex flex-col items-center text-center py-2 animate-in zoom-in-95 duration-400">
               <div className="relative mb-6">
@@ -138,14 +137,14 @@ function ConfirmEmailPage() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium mb-3">
-                <span>Cuenta Verificada</span>
+                <span>{pick("Cuenta Verificada", "Account Verified")}</span>
               </div>
 
               <h1 className="font-display text-2xl sm:text-3xl mb-2 text-foreground">
-                ¡Tu cuenta ha sido validada!
+                {t("auth.confirmSuccessTitle")}
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed mb-8 max-w-xs">
-                Tu dirección de correo ha sido confirmada con éxito. Ya puedes iniciar sesión con tus credenciales y acceder a tus entrenamientos.
+                {t("auth.confirmSuccessDesc")}
               </p>
 
               <Link to="/login" className="w-full">
@@ -153,14 +152,13 @@ function ConfirmEmailPage() {
                   size="lg"
                   className="w-full bg-gradient-primary hover:opacity-90 shadow-glow font-medium text-sm sm:text-base py-5 cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <span>Iniciar Sesión</span>
+                  <span>{t("auth.loginTitle")}</span>
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
             </div>
           )}
 
-          {/* STATE 3: ERROR */}
           {status === "error" && (
             <div className="flex flex-col items-center text-center py-2 animate-in zoom-in-95 duration-400">
               <div className="h-20 w-20 rounded-2xl bg-destructive/10 border border-destructive/30 flex items-center justify-center mb-6 shadow-[0_0_25px_rgba(239,68,68,0.2)]">
@@ -168,15 +166,14 @@ function ConfirmEmailPage() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-destructive/15 border border-destructive/30 text-destructive text-xs font-medium mb-3">
-                <span>Enlace No Válido</span>
+                <span>{pick("Enlace No Válido", "Invalid Link")}</span>
               </div>
 
               <h1 className="font-display text-2xl sm:text-3xl mb-2 text-foreground">
-                Enlace no válido o expirado
+                {t("auth.confirmErrorTitle")}
               </h1>
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed mb-8 max-w-xs">
-                {errorMessage ||
-                  "El enlace de activación ha caducado (límite de 24 horas) o ya ha sido utilizado para validar tu cuenta."}
+                {errorMessage || t("auth.confirmErrorDesc")}
               </p>
 
               <div className="w-full space-y-3">
@@ -185,7 +182,7 @@ function ConfirmEmailPage() {
                     size="lg"
                     className="w-full bg-gradient-primary hover:opacity-90 shadow-glow font-medium cursor-pointer"
                   >
-                    Ir al Inicio de Sesión
+                    {t("auth.resetGoToLogin")}
                   </Button>
                 </Link>
                 <Link to="/register" className="w-full block">
@@ -194,7 +191,7 @@ function ConfirmEmailPage() {
                     size="lg"
                     className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs"
                   >
-                    Crear una nueva cuenta
+                    {pick("Crear una nueva cuenta", "Create a new account")}
                   </Button>
                 </Link>
               </div>
@@ -202,9 +199,9 @@ function ConfirmEmailPage() {
           )}
         </Card>
 
-        {/* Footer info */}
         <p className="text-center text-[11px] text-muted-foreground/70 mt-6">
-          © {new Date().getFullYear()} PyrosFit. Todos los derechos reservados.
+          © {new Date().getFullYear()} PyrosFit.{" "}
+          {pick("Todos los derechos reservados.", "All rights reserved.")}
         </p>
       </div>
     </div>

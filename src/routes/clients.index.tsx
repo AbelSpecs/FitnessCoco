@@ -10,13 +10,17 @@ import { getCoachStudents } from "@/services/coach.service";
 import { getStudents } from "@/services/student.service";
 import { StorageImage } from "@/components/StorageImage";
 import { SpinnerOverlay } from "@/components/Spinner";
-import { Goal, goalLabels } from "@/types/goals";
+import { getGoalLabel } from "@/types/goals";
+import { pickLocale, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/clients/")({
   head: () => ({
     meta: [
-      { title: "Clientes — PyrosFit" },
-      { name: "description", content: "Lista de clientes del entrenador." },
+      { title: pickLocale("Clientes — PyrosFit", "Clients — PyrosFit") },
+      {
+        name: "description",
+        content: pickLocale("Lista de clientes del entrenador.", "Coach client list."),
+      },
     ],
   }),
   loader: async () => {
@@ -101,6 +105,7 @@ export const Route = createFileRoute("/clients/")({
 
 function ClientesPage() {
   const { user, studentListMapped: students } = Route.useLoaderData();
+  const { t, pick, locale } = useTranslation();
   const [query, setQuery] = useState("");
 
   const visibleClients = useMemo(() => {
@@ -109,9 +114,10 @@ function ClientesPage() {
     return (students || []).filter(
       (c) =>
         c.name.toLowerCase().includes(newQuery) ||
-        (c.fitnessGoal?.toLowerCase().includes(newQuery) ?? false),
+        (c.fitnessGoal?.toLowerCase().includes(newQuery) ?? false) ||
+        getGoalLabel(c.fitnessGoal, locale).toLowerCase().includes(newQuery),
     );
-  }, [query, students]);
+  }, [query, students, locale]);
 
   return (
     <AppShell>
@@ -123,18 +129,21 @@ function ClientesPage() {
             params={{ userId: user?.id?.toString() ?? "" }}
             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
           >
-            <ArrowLeft className="h-4 w-4" /> Volver
+            <ArrowLeft className="h-4 w-4" /> {t("common.back")}
           </Link>
           <div className="mb-6 sm:mb-8">
             <p className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-primary-glow mb-2">
-              Entrenador
+              {t("common.coach")}
             </p>
             <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl flex items-center gap-3">
               <Users className="h-8 w-8 sm:h-10 sm:w-10 text-primary-glow" />
-              Clientes
+              {t("nav.clients")}
             </h1>
             <p className="text-sm sm:text-base text-muted-foreground mt-2">
-              Busca un cliente y entra a su rutina para revisarla o ajustarla.
+              {pick(
+                "Busca un cliente y entra a su rutina para revisarla o ajustarla.",
+                "Search for a client and open their routine to review or adjust it.",
+              )}
             </p>
           </div>
           <div className="relative mb-5 sm:mb-6">
@@ -142,13 +151,15 @@ function ClientesPage() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Buscar por nombre u objetivo..."
+              placeholder={pick("Buscar por nombre u objetivo…", "Search by name or goal…")}
               className="pl-10 h-12 bg-card/60 backdrop-blur-xl border-border focus-visible:ring-primary"
             />
           </div>
           {visibleClients.length === 0 ? (
             <Card className="bg-gradient-card border-border p-10 text-center">
-              <p className="text-muted-foreground">No se encontraron clientes.</p>
+              <p className="text-muted-foreground">
+                {pick("No se encontraron clientes.", "No clients found.")}
+              </p>
             </Card>
           ) : (
             <div className="space-y-3">
@@ -182,7 +193,7 @@ function ClientesPage() {
                           variant="secondary"
                           className="uppercase text-[10px] tracking-widest"
                         >
-                          {goalLabels[client.fitnessGoal as Goal]}
+                          {getGoalLabel(client.fitnessGoal, locale)}
                         </Badge>
                       </div>
                       <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-primary-glow group-hover:translate-x-1 transition-all shrink-0" />

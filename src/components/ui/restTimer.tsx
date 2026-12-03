@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Pause, Play, RotateCcw } from "lucide-react";
+import { useTranslation } from "@/i18n";
 export interface RestTimerProps {
   seconds: number;
   label?: string;
@@ -8,6 +9,7 @@ export interface RestTimerProps {
   onRestart?: () => void;
 }
 export function RestTimer({ seconds, label, onClose, onFinish, onRestart }: RestTimerProps) {
+  const { pick } = useTranslation();
   const [remaining, setRemaining] = useState(seconds);
   const [paused, setPaused] = useState(false);
   const hasFinishedRef = useRef(false);
@@ -139,7 +141,7 @@ export function RestTimer({ seconds, label, onClose, onFinish, onRestart }: Rest
           }}
           onPointerDown={(e) => e.stopPropagation()}
           className="absolute -top-1 -right-1 h-6 w-6 rounded-full bg-background/90 border border-border flex items-center justify-center hover:bg-destructive hover:text-destructive-foreground transition"
-          aria-label="Cerrar"
+          aria-label={pick("Cerrar", "Close")}
         >
           <X className="h-3 w-3" />
         </button>
@@ -153,7 +155,7 @@ export function RestTimer({ seconds, label, onClose, onFinish, onRestart }: Rest
             {mm}:{ss.toString().padStart(2, "0")}
           </span>
           <span className="text-[9px] text-muted-foreground mt-0.5">
-            {finished ? "¡Listo!" : "Descanso"}
+            {finished ? pick("¡Listo!", "Ready!") : pick("Descanso", "Rest")}
           </span>
         </div>
         <div className="absolute -bottom-2 flex gap-1">
@@ -173,7 +175,13 @@ export function RestTimer({ seconds, label, onClose, onFinish, onRestart }: Rest
             }}
             onPointerDown={(e) => e.stopPropagation()}
             className="h-7 w-7 rounded-full bg-primary text-primary-foreground border border-primary/60 flex items-center justify-center shadow-glow"
-            aria-label={finished ? "Reiniciar" : paused ? "Reanudar" : "Pausar"}
+            aria-label={
+              finished
+                ? pick("Reiniciar", "Restart")
+                : paused
+                  ? pick("Reanudar", "Resume")
+                  : pick("Pausar", "Pause")
+            }
           >
             {finished ? (
               <RotateCcw className="h-3.5 w-3.5" />

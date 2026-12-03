@@ -1,13 +1,39 @@
 import axios from "axios";
-import { useAuthStore } from "../store/authStore";
+import { LOCALE_STORAGE_KEY, normalizeLocale } from "@/i18n/types";
 // Obtenemos la URL base desde las variables de entorno de Vite
 // const API_BASE_URL = import.meta.env.VITE_API_URL;
 const API_BASE_URL = "https://api.pyrosfit.com/api/v1";
+
+function getInitialApiLanguage(): string {
+  if (typeof window === "undefined") return "es";
+  try {
+    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (stored === "es" || stored === "en") return stored;
+    return normalizeLocale(window.navigator?.language);
+  } catch {
+    return "es";
+  }
+}
+
+let currentApiLanguage = getInitialApiLanguage();
+
 const api = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     "Content-Type": "application/json",
+    "Accept-Language": currentApiLanguage,
   },
+});
+
+export function setApiLanguage(language: string) {
+  currentApiLanguage = normalizeLocale(language);
+  api.defaults.headers.common["Accept-Language"] = currentApiLanguage;
+}
+
+api.interceptors.request.use((config) => {
+  config.headers = config.headers ?? {};
+  config.headers["Accept-Language"] = currentApiLanguage;
+  return config;
 });
 
 // Interceptor para peticiones (Inyectar el Token)

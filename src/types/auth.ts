@@ -18,6 +18,7 @@ export interface RegisterCredentials {
   birthdate: Date;
   weight?: number;
   fitnessGoal?: Goal;
+  preferredLanguage?: string;
 }
 
 export interface Auth {
@@ -43,6 +44,8 @@ export interface UserAuth {
   coachId?: number;
   myCoachId?: number;
   isAdmin?: boolean;
+  isSupervisor?: boolean;
+  preferredLanguage?: string;
   email?: string;
   firstName?: string;
   profilePicture?: string;

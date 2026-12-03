@@ -3,26 +3,27 @@ import { ChangeEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dumbbell } from "lucide-react";
 import { login } from "@/services/auth.service";
 import { useAuthStore } from "@/store/authStore";
+import { useLocaleStore } from "@/store/localeStore";
 import { LoginCredentials, UserAuth } from "@/types/auth";
 import { createStudent, getUser, getUserDetails } from "@/services/user.service";
 import { notify } from "@/components/NotificationCenter";
-import Spinner, { SpinnerOverlay } from "@/components/Spinner";
+import { SpinnerOverlay } from "@/components/Spinner";
 import { getStudent } from "@/services/student.service";
 import { getCoach } from "@/services/coach.service";
-import { preview } from "vite";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
 import { Checkbox } from "@/components/ui/checkbox";
 import { TermsDialog } from "@/components/legal/TermsDialog";
 import { isUserDeactivated } from "@/utils/deletedAccount";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { translate, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
     meta: [
-      { title: "Iniciar Sesión — PyrosFit" },
-      { name: "description", content: "Inicia sesión en tu cuenta PyrosFit" },
+      { title: translate("auth.loginMetaTitle") },
+      { name: "description", content: translate("auth.loginMetaDesc") },
     ],
   }),
   component: LoginPage,
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [isLoading, setLoading] = useState(false);
   const setAuth = useAuthStore((state) => state.setAuth);
   const [loginForm, setLoginForm] = useState({
@@ -44,8 +46,7 @@ function LoginPage() {
     setInitialTermsTab(tab);
     setTermsDialogOpen(true);
   };
-  //@TODO probablemente sea buena idea en el futuro ver si es posible hacer un helper
-  // de los onChange
+
   const handleInputChange = (e: ChangeEvent<HTMLInputElement, HTMLInputElement>) => {
     const { name, value } = e.target;
 
@@ -59,20 +60,17 @@ function LoginPage() {
     e.preventDefault();
 
     if (!loginForm.userName.trim()) {
-      notify.error("Error", `El usuario es obligatorio`);
+      notify.error(t("common.error"), t("auth.usernameRequired"));
       return;
     }
 
     if (!loginForm.password.trim()) {
-      notify.error("Error", `La constraseña es obligatoria`);
+      notify.error(t("common.error"), t("auth.passwordRequired"));
       return;
     }
 
     if (!acceptedTerms) {
-      notify.error(
-        "Aceptación requerida",
-        "Debes aceptar los Términos y Condiciones y la Política de Privacidad para iniciar sesión.",
-      );
+      notify.error(t("auth.acceptanceRequiredTitle"), t("auth.acceptanceRequiredDesc"));
       return;
     }
 
@@ -88,7 +86,7 @@ function LoginPage() {
       const { id, token } = data;
 
       if (isUserDeactivated(data, null, { id: Number(id), userName: loginForm.userName })) {
-        notify.error("Cuenta eliminada", "Esta cuenta ha sido dada de baja y no puede ingresar.");
+        notify.error(t("auth.accountDeletedTitle"), t("auth.accountDeletedDesc"));
         return;
       }
 
@@ -99,19 +97,20 @@ function LoginPage() {
       ]);
 
       if (isUserDeactivated(data, userData, { id: Number(id), userName: loginForm.userName })) {
-        notify.error("Cuenta eliminada", "Esta cuenta ha sido dada de baja y no puede ingresar.");
+        notify.error(t("auth.accountDeletedTitle"), t("auth.accountDeletedDesc"));
         return;
       }
 
       const isRealCoach = coachData !== null && Number(coachData?.id) > 0;
       let currentStudent = studentData;
       let myCoachId = 0;
+      let detailsData: any = null;
 
       if (!isRealCoach) {
         try {
-          const details = await getUserDetails(id).catch(() => null);
-          if (details?.student) {
-            currentStudent = details.student;
+          detailsData = await getUserDetails(id).catch(() => null);
+          if (detailsData?.student) {
+            currentStudent = detailsData.student;
           } else if (!currentStudent && userData) {
             const created = await createStudent({
               userId: Number(id),
@@ -129,15 +128,20 @@ function LoginPage() {
             if (created) currentStudent = created;
           }
 
-          if (details?.coach?.id) {
-            myCoachId = details.coach.id;
+          if (detailsData?.coach?.id) {
+            myCoachId = detailsData.coach.id;
           }
         } catch {
           myCoachId = 0;
         }
       }
 
-      const firstName = userData?.firstName || "Usuario";
+      const firstName = userData?.firstName || t("common.user");
+      const preferredLanguage =
+        userData?.preferredLanguage ||
+        detailsData?.preferredLanguage ||
+        data?.preferredLanguage ||
+        useLocaleStore.getState().locale;
 
       const user: UserAuth = {
         id,
@@ -145,22 +149,32 @@ function LoginPage() {
         studentId: currentStudent?.id ?? (currentStudent ? Number(currentStudent) : 0),
         myCoachId: isRealCoach ? 0 : myCoachId,
         coachId: isRealCoach ? Number(coachData.id) : 0,
-        isAdmin: Boolean(data?.isAdmin || userData?.isAdmin),
+        isAdmin: Boolean(data?.isAdmin || userData?.isAdmin || detailsData?.isAdmin),
+        isSupervisor: Boolean(
+          data?.isSupervisor || userData?.isSupervisor || detailsData?.isSupervisor,
+        ),
+        preferredLanguage,
         role: isRealCoach ? "coach" : "student",
       };
 
       if (token) {
         setAuth(user, token);
       }
-      notify.success("Logueado con exito!");
+      if (userData?.preferredLanguage || detailsData?.preferredLanguage) {
+        useLocaleStore
+          .getState()
+          .syncFromBackend(userData?.preferredLanguage || detailsData?.preferredLanguage);
+      }
+
+      notify.success(t("auth.loginSuccess"));
       navigate({ to: "/perfil/$userId", params: { userId: id } });
     } catch (error: any) {
       console.error("error al iniciar sesion", error);
       const backendMessage =
         error?.response?.data?.message ||
         error?.response?.data?.title ||
-        "Error al iniciar Sesión. Verifica tus credenciales.";
-      notify.error("Error", backendMessage);
+        t("auth.loginError");
+      notify.error(t("common.error"), backendMessage);
     } finally {
       setLoading(false);
     }
@@ -168,22 +182,26 @@ function LoginPage() {
 
   return (
     <div
-      className="min-h-screen flex items-center justify-center bg-background px-4"
+      className="relative min-h-screen flex items-center justify-center bg-background px-4"
       style={{ backgroundImage: "var(--gradient-mesh)", backgroundAttachment: "fixed" }}
     >
-      <div className="w-full max-w-md space-y-8">
+      <div className="fixed top-4 right-4 z-20">
+        <LanguageSwitcher variant="pill" />
+      </div>
+
+      <div className="w-full max-w-md space-y-8 py-12">
         {/* Logo */}
         <div className="flex flex-col items-center gap-3">
           <PyrosLogo variant="icon" size="xl" iconClassName="h-16 w-16" />
           <div className="text-center">
-            <h1 className="font-display text-5xl tracking-wider">PyrosFit</h1>
+            <h1 className="font-display text-5xl tracking-wider">{t("common.appName")}</h1>
             <a
               href="https://geek-solutions-landing-page-front.vercel.app/#inicio"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-block text-xs text-muted-foreground uppercase tracking-[0.25em] mt-1 hover:text-primary transition-colors cursor-pointer"
             >
-              by GeekSolutions
+              {t("common.byGeekSolutions")}
             </a>
           </div>
         </div>
@@ -191,20 +209,18 @@ function LoginPage() {
         {/* Card */}
         <div className="rounded-2xl border border-border bg-card/80 backdrop-blur-md p-8 shadow-elevated space-y-6">
           <div className="text-center">
-            <h2 className="text-xl font-semibold">Iniciar Sesión</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Ingresa tus credenciales para continuar
-            </p>
+            <h2 className="text-xl font-semibold">{t("auth.loginTitle")}</h2>
+            <p className="text-sm text-muted-foreground mt-1">{t("auth.loginSubtitle")}</p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="userName">Usuario</Label>
+              <Label htmlFor="userName">{t("auth.usernameLabel")}</Label>
               <Input
                 id="userName"
                 name="userName"
                 type="text"
-                placeholder="usuario"
+                placeholder={t("auth.usernamePlaceholder")}
                 value={loginForm.userName}
                 onChange={(e) => handleInputChange(e)}
                 required
@@ -214,12 +230,12 @@ function LoginPage() {
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label htmlFor="password">Contraseña</Label>
+                <Label htmlFor="password">{t("auth.passwordLabel")}</Label>
                 <Link
                   to="/forgot-password"
                   className="text-xs text-primary hover:underline transition-colors font-medium"
                 >
-                  ¿Olvidaste tu contraseña?
+                  {t("auth.forgotPasswordLink")}
                 </Link>
               </div>
               <Input
@@ -247,21 +263,21 @@ function LoginPage() {
                 htmlFor="terms"
                 className="text-xs text-muted-foreground leading-snug cursor-pointer select-none"
               >
-                He leído y acepto los{" "}
+                {t("auth.acceptTermsPrefix")}{" "}
                 <button
                   type="button"
                   onClick={() => openTerms("terms")}
                   className="text-primary hover:underline font-medium focus:outline-none inline"
                 >
-                  Términos y Condiciones
+                  {t("auth.termsLink")}
                 </button>{" "}
-                y la{" "}
+                {t("auth.andThe")}{" "}
                 <button
                   type="button"
                   onClick={() => openTerms("privacy")}
                   className="text-primary hover:underline font-medium focus:outline-none inline"
                 >
-                  Política de Privacidad
+                  {t("auth.privacyLink")}
                 </button>
                 .
               </label>
@@ -274,31 +290,31 @@ function LoginPage() {
               className="w-full"
               disabled={isLoading || !acceptedTerms}
             >
-              {isLoading ? "Ingresando" : "Ingresar"}
+              {isLoading ? t("auth.loggingInButton") : t("auth.loginButton")}
             </Button>
           </form>
           <p className="text-center text-sm text-muted-foreground">
-            ¿Eres entrenador?{" "}
+            {t("auth.areYouCoach")}{" "}
             <Link to="/register" className="text-primary font-medium hover:underline">
-              Regístrate Aquí
+              {t("auth.registerHere")}
             </Link>
           </p>
           <p className="text-center text-sm text-muted-foreground">
-            ¿Quieres entrenar?{" "}
+            {t("auth.wantToTrain")}{" "}
             <Link to="/register-info" className="text-primary font-medium hover:underline">
-              Crea tu cuenta Aquí
+              {t("auth.createAccountHere")}
             </Link>
           </p>
           <div className="pt-2 border-t border-border/40 text-center space-y-1.5">
             <p className="text-xs text-muted-foreground/75 leading-relaxed">
-              * Si eres cliente, pídele a tu entrenador que te comparta el link de registro.
+              {t("auth.clientRegistrationHint")}
             </p>
             <div>
               <Link
                 to="/terms"
                 className="text-[11px] text-muted-foreground/80 hover:text-primary transition-colors underline-offset-4 hover:underline"
               >
-                Consultar Términos y Condiciones completos
+                {t("auth.viewFullTerms")}
               </Link>
             </div>
             <div className="pt-0.5">
@@ -306,11 +322,11 @@ function LoginPage() {
                 to="/support"
                 className="text-[10px] text-muted-foreground/60 hover:text-destructive transition-colors underline-offset-4 hover:underline"
               >
-                Enviar sugerencia o dar de baja
+                {t("auth.sendSuggestionOrDelete")}
               </Link>
             </div>
           </div>
-          {isLoading && <SpinnerOverlay label="Iniciando" />}
+          {isLoading && <SpinnerOverlay label={t("auth.loggingInOverlay")} />}
         </div>
       </div>
 

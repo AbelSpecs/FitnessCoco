@@ -108,14 +108,17 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { exercisesMapper } from "@/mappers/exercises";
-import { Goal, goalLabels } from "@/types/goals";
+import { getGoalLabel } from "@/types/goals";
 import { addDays, format, isAfter, isEqual } from "date-fns";
 import {
   filterExercisesForUser,
   formatExerciseDescriptionWithStudentId,
   getNextAvailableSuperSetTag,
   isUserIndependent,
+  isVariantExercise,
+  resolveCoachIdForExerciseQuery,
 } from "@/utils/exerciseFilter";
+import { pickLocale, useTranslation } from "@/i18n";
 
 const emptySet = (): DailyExerciseSetsForm => ({
   id: `ex-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -129,8 +132,11 @@ const emptySet = (): DailyExerciseSetsForm => ({
 export const Route = createFileRoute("/clients/$studentId/")({
   head: () => ({
     meta: [
-      { title: "Rutinas del cliente — PyrosFit" },
-      { name: "description", content: "Gestiona las rutinas del cliente." },
+      { title: pickLocale("Rutinas del cliente — PyrosFit", "Client Routines — PyrosFit") },
+      {
+        name: "description",
+        content: pickLocale("Gestiona las rutinas del cliente.", "Manage client routines."),
+      },
     ],
   }),
   loader: async ({ params }) => {
@@ -199,6 +205,7 @@ export const Route = createFileRoute("/clients/$studentId/")({
 
 function ClientRoutinesPage() {
   const { user } = useAuthStore();
+  const { t, pick, locale } = useTranslation();
   const {
     studentId,
     client,
@@ -430,7 +437,7 @@ function ClientRoutinesPage() {
       isAchieved: false,
     });
     notify.success(
-      "Serie copiada",
+      pick("Serie copiada", "Set copied"),
       `${set.targetReps || "0"} reps • ${formatWeightWithEquivalent(set.targetWeight)}`,
     );
   };
@@ -448,7 +455,10 @@ function ClientRoutinesPage() {
       ...prev,
       dailyExerciseSets: [newSet, ...prev.dailyExerciseSets],
     }));
-    notify.created("Serie duplicada", "Se añadió una copia arriba");
+    notify.created(
+      pick("Serie duplicada", "Set duplicated"),
+      pick("Se añadió una copia arriba", "Added a copy at the top"),
+    );
   };
 
   const pasteSet = () => {
@@ -465,7 +475,10 @@ function ClientRoutinesPage() {
       ...prev,
       dailyExerciseSets: [newSet, ...prev.dailyExerciseSets],
     }));
-    notify.created("Serie pegada", "Se añadió la serie copiada arriba");
+    notify.created(
+      pick("Serie pegada", "Set pasted"),
+      pick("Se añadió la serie copiada arriba", "Added copied set at the top"),
+    );
   };
 
   const removeSet = (id: string) =>
@@ -481,19 +494,23 @@ function ClientRoutinesPage() {
     if (!pendingDelete) return;
 
     try {
-      const exerciseDeleted = await deleteDailyStudentExercises(
-        Number(pendingDelete.dailyExerciseId),
-      );
+      await deleteDailyStudentExercises(Number(pendingDelete.dailyExerciseId));
       setRoutines((prev) =>
         prev.filter((r) => r.dailyExerciseId !== pendingDelete.dailyExerciseId),
       );
       notify.deleted(
-        "Rutina eliminada",
-        `${pendingDelete.exerciseName} se quitó de ${client.name}`,
+        pick("Rutina eliminada", "Routine deleted"),
+        pick(
+          `${pendingDelete.exerciseName} se quitó de ${client.name}`,
+          `${pendingDelete.exerciseName} was removed from ${client.name}`,
+        ),
       );
     } catch (error) {
       console.error("Error al eliminar la rutina:", error);
-      notify.error("error", "Error al eliminar la rutina");
+      notify.error(
+        t("common.error"),
+        pick("Error al eliminar la rutina", "Error deleting routine"),
+      );
     } finally {
       setPendingDelete(null);
     }
@@ -515,12 +532,16 @@ function ClientRoutinesPage() {
 
   const fetchExercisesForMuscleGroup = async (muscleGroupId: number) => {
     try {
-      const rawExercises = await getExerciseByMuscleGroupId(muscleGroupId);
+      const queryCoachId = resolveCoachIdForExerciseQuery(user);
+      const rawExercises = await getExerciseByMuscleGroupId(muscleGroupId, queryCoachId);
       const visibleExercises = filterExercisesForUser(rawExercises, user, Number(studentId));
       setExercises(visibleExercises);
     } catch (error) {
       console.error("Error al obtener los ejercicios:", error);
-      notify.error("error", "Error al obtener los ejercicios");
+      notify.error(
+        t("common.error"),
+        pick("Error al obtener los ejercicios", "Error loading exercises"),
+      );
     }
   };
 
@@ -596,7 +617,13 @@ function ClientRoutinesPage() {
       setRoutines(completeExercisesMapped);
     } catch (error) {
       console.error("Error fetching routines by date:", error);
-      notify.error("error", "Error al obtener las rutinas intenta nuevamente");
+      notify.error(
+        t("common.error"),
+        pick(
+          "Error al obtener las rutinas, intenta nuevamente",
+          "Error loading routines, please try again",
+        ),
+      );
     }
   };
 
@@ -604,19 +631,26 @@ function ClientRoutinesPage() {
     setSaved(true);
     const name = newExerciseForm.name.trim();
     if (!name) {
-      notify.error("Falta el nombre", "Escribe el nombre del ejercicio");
+      notify.error(t("exercises.missingNameTitle"), t("exercises.missingNameDesc"));
       setSaved(false);
       return;
     }
     if (!newExerciseForm.muscleGroupId) {
-      notify.error("Falta el grupo muscular", "Selecciona el grupo muscular para el ejercicio");
+      notify.error(
+        pick("Falta el grupo muscular", "Muscle group required"),
+        pick(
+          "Selecciona el grupo muscular para el ejercicio",
+          "Select the muscle group for this exercise",
+        ),
+      );
       setSaved(false);
       return;
     }
-    //@TODO @abel esto debe a;adirsele una comparacion con el coachID
-    //esperar que @keiver haga el endpoint
     if (exercises.some((e) => e.name.toLowerCase() === name.toLowerCase())) {
-      notify.error("Ya existe", "Ese ejercicio ya está en la lista");
+      notify.error(
+        pick("Ya existe", "Already exists"),
+        pick("Ese ejercicio ya está en la lista", "This exercise is already in the list"),
+      );
       setSaved(false);
       return;
     }
@@ -685,11 +719,23 @@ function ClientRoutinesPage() {
       ]);
 
       newExerciseFormReset();
-      notify.created("Ejercicio guardado", "Pulsa el botón de refrescar para verlo en la lista");
+      notify.created(
+        pick("Ejercicio guardado", "Exercise saved"),
+        pick(
+          "Pulsa el botón de refrescar para verlo en la lista",
+          "Click the refresh button to see it in the list",
+        ),
+      );
       setShowNewExerciseDialog(false);
     } catch (error) {
       console.error("Error al crear el ejercicio:", error);
-      notify.error("Error al crear", "Ocurrió un error al crear el ejercicio. Intenta de nuevo.");
+      notify.error(
+        pick("Error al crear", "Error creating"),
+        pick(
+          "Ocurrió un error al crear el ejercicio. Intenta de nuevo.",
+          "Could not create the exercise. Please try again.",
+        ),
+      );
     } finally {
       setSaved(false);
       setIsUploadingVideo(false);
@@ -701,12 +747,19 @@ function ClientRoutinesPage() {
     setRefreshing(true);
 
     try {
-      const rawExercises = await getExerciseByMuscleGroupId(routineForm.muscleGroupId);
+      const queryCoachId = resolveCoachIdForExerciseQuery(user);
+      const rawExercises = await getExerciseByMuscleGroupId(
+        routineForm.muscleGroupId,
+        queryCoachId,
+      );
       const visibleExercises = filterExercisesForUser(rawExercises, user, Number(studentId));
       setExercises(visibleExercises);
     } catch (error) {
       console.error("Error al refrescar:", error);
-      notify.error("error", "Error al refrescar, Intente de nuevo");
+      notify.error(
+        t("common.error"),
+        pick("Error al refrescar, intenta de nuevo", "Error refreshing, please try again"),
+      );
     } finally {
       setRefreshing(false);
     }
@@ -764,7 +817,10 @@ function ClientRoutinesPage() {
       (e) => !e.targetReps || !e.targetWeight || !e.restTime,
     );
     if (incomplete) {
-      notify.error("Sets incompletos", "Completa los campos para cada serie");
+      notify.error(
+        pick("Sets incompletos", "Incomplete sets"),
+        pick("Completa los campos para cada serie", "Complete all fields for each set"),
+      );
       return;
     }
 
@@ -870,14 +926,20 @@ function ClientRoutinesPage() {
         ),
       );
 
-      notify.updated("Ejercicio actualizado", "La rutina se ha actualizado con éxito.");
+      notify.updated(
+        t("exercises.updatedToast"),
+        pick("La rutina se ha actualizado con éxito.", "The routine was updated successfully."),
+      );
       restoreCreateDraftOrReset();
       setShowForm(false);
     } catch (error) {
       console.error("Error al actualizar la rutina:", error);
       notify.error(
-        "Error al actualizar",
-        "Ocurrió un error al actualizar la rutina. Intenta de nuevo.",
+        pick("Error al actualizar", "Error updating"),
+        pick(
+          "Ocurrió un error al actualizar la rutina. Intenta de nuevo.",
+          "Could not update the routine. Please try again.",
+        ),
       );
     } finally {
       isSavingRoutineRef.current = false;
@@ -889,12 +951,18 @@ function ClientRoutinesPage() {
     if (isSavingRoutineRef.current || savedRoutine) return;
 
     if (!routineForm.muscleGroupId) {
-      notify.error("Falta el grupo muscular", "Selecciona grupo muscular");
+      notify.error(
+        pick("Falta el grupo muscular", "Muscle group required"),
+        pick("Selecciona grupo muscular", "Select a muscle group"),
+      );
       return;
     }
 
     if (!routineForm.exerciseId) {
-      notify.error("Falta el ejercicio", "Selecciona ejercicio");
+      notify.error(
+        pick("Falta el ejercicio", "Exercise required"),
+        pick("Selecciona ejercicio", "Select an exercise"),
+      );
       return;
     }
 
@@ -902,7 +970,10 @@ function ClientRoutinesPage() {
       (e) => !e.targetReps || !e.targetWeight || !e.restTime,
     );
     if (incomplete) {
-      notify.error("Sets incompletos", "Completa los campos para cada serie");
+      notify.error(
+        pick("Sets incompletos", "Incomplete sets"),
+        pick("Completa los campos para cada serie", "Complete all fields for each set"),
+      );
       return;
     }
 
@@ -971,16 +1042,27 @@ function ClientRoutinesPage() {
       setRoutines((prev) => [newRoutine, ...prev]);
 
       notify.created(
-        "Rutina creada",
-        `${newRoutine.exerciseName} con ${routineForm.dailyExerciseSets.length} ${
-          routineForm.dailyExerciseSets.length === 1 ? "ejercicio" : "ejercicios"
-        } para ${client.name}`,
+        pick("Rutina creada", "Routine created"),
+        pick(
+          `${newRoutine.exerciseName} con ${routineForm.dailyExerciseSets.length} ${
+            routineForm.dailyExerciseSets.length === 1 ? "serie" : "series"
+          } para ${client.name}`,
+          `${newRoutine.exerciseName} with ${routineForm.dailyExerciseSets.length} ${
+            routineForm.dailyExerciseSets.length === 1 ? "set" : "sets"
+          } for ${client.name}`,
+        ),
       );
       newRoutineDraftRef.current = null;
       resetForm();
     } catch (error) {
       console.error("Error al guardar la rutina:", error);
-      notify.error("Error al guardar", "Ocurrió un error al guardar la rutina. Intenta de nuevo.");
+      notify.error(
+        t("exercises.saveErrorTitle"),
+        pick(
+          "Ocurrió un error al guardar la rutina. Intenta de nuevo.",
+          "Could not save the routine. Please try again.",
+        ),
+      );
     } finally {
       isSavingRoutineRef.current = false;
       setSavedRoutine(false);
@@ -1002,7 +1084,7 @@ function ClientRoutinesPage() {
             to="/clients"
             className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6 transition-colors"
           >
-            <ArrowLeft className="h-4 w-4" /> Volver a clientes
+            <ArrowLeft className="h-4 w-4" /> {pick("Volver a clientes", "Back to clients")}
           </Link>
           <div className="flex items-start justify-between gap-4 flex-wrap mb-8">
             <div className="flex items-center gap-4">
@@ -1020,17 +1102,14 @@ function ClientRoutinesPage() {
               />
               <div>
                 <p className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-primary-glow mb-1">
-                  Cliente
+                  {t("common.client")}
                 </p>
                 <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl leading-tight">
                   {client.name}
                 </h1>
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                  {/* <Badge variant="secondary" className="uppercase text-[10px] tracking-widest">
-                    {client.plan}
-                  </Badge> */}
                   <Badge variant="secondary" className="uppercase text-[10px] tracking-widest">
-                    {goalLabels[client.goal as Goal]}
+                    {getGoalLabel(client.goal, locale)}
                   </Badge>
                 </div>
               </div>
@@ -1040,22 +1119,24 @@ function ClientRoutinesPage() {
                 to="/clients/$studentId/edit"
                 params={{ studentId }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-gradient-card text-xs font-medium text-muted-foreground hover:text-foreground hover:border-primary/40 transition-colors cursor-pointer"
-                title="Ajustar cliente y métricas del alumno"
+                title={pick(
+                  "Ajustar cliente y métricas del alumno",
+                  "Adjust client and student metrics",
+                )}
               >
                 <UserCog className="h-4 w-4 text-primary-glow" />
-                <span className="hidden sm:inline">Ajustar cliente</span>
+                <span className="hidden sm:inline">{pick("Ajustar cliente", "Edit client")}</span>
               </Link>
               <Button
                 onClick={handleAdd}
                 className="bg-gradient-primary hover:opacity-90 shadow-glow cursor-pointer"
                 size="lg"
               >
-                <Plus className="h-4 w-4 mr-1" /> Añadir rutina
+                <Plus className="h-4 w-4 mr-1" /> {pick("Añadir rutina", "Add routine")}
               </Button>
             </div>
           </div>
 
-          {/* Ficha Antropométrica y Clínica (Actividad T-19 / SCRUM-14) */}
           <StudentClinicalOverview student={student} className="mb-6" />
 
           {showForm && (
@@ -1063,11 +1144,15 @@ function ClientRoutinesPage() {
               <div className="flex items-start justify-between mb-4 gap-3">
                 <div>
                   <p className="text-[10px] uppercase tracking-[0.3em] text-primary-glow mb-1">
-                    {isUpdating ? "Modificar rutina" : "Nueva rutina"}
+                    {isUpdating
+                      ? pick("Modificar rutina", "Edit routine")
+                      : pick("Nueva rutina", "New routine")}
                   </p>
                   <h2 className="font-display text-xl sm:text-2xl flex items-center gap-2">
                     <Dumbbell className="h-5 w-5 text-primary-glow" />
-                    {isUpdating ? "Actualizar rutina" : "Crear rutina"}
+                    {isUpdating
+                      ? pick("Actualizar rutina", "Update routine")
+                      : pick("Crear rutina", "Create routine")}
                   </h2>
                 </div>
                 <Button
@@ -1085,11 +1170,11 @@ function ClientRoutinesPage() {
                     className="text-[11px] uppercase tracking-widest text-muted-foreground"
                     htmlFor="muscleGroup"
                   >
-                    Grupo Muscular
+                    {pick("Grupo Muscular", "Muscle Group")}
                   </Label>
                   <SearchableSelect
                     value={routineForm.muscleGroupId ? String(routineForm.muscleGroupId) : ""}
-                    placeholder="Selecciona el grupo Muscular"
+                    placeholder={pick("Selecciona el grupo muscular", "Select muscle group")}
                     options={muscleGroups.map((e) => ({ value: e.id.toString(), label: e.name }))}
                     onValueChange={(value) => {
                       handleExercises(Number(value));
@@ -1097,32 +1182,40 @@ function ClientRoutinesPage() {
                     className="mt-1.5 bg-background/60 border-border focus:ring-primary/40 hover:text-white"
                   />
                 </div>
-                <div className="flex items-center justify-end">
+                <div className="flex items-center justify-end gap-1.5">
                   <div className="w-[100%]">
                     <Label
                       className="text-[11px] uppercase tracking-widest text-muted-foreground"
                       htmlFor="exercise"
                     >
-                      Ejercicio
+                      {pick("Ejercicio", "Exercise")}
                     </Label>
                     <SearchableSelect
                       value={routineForm.exerciseId ? String(routineForm.exerciseId) : ""}
-                      placeholder="Selecciona ejercicio"
-                      options={exercises.map((e) => ({ value: e.id.toString(), label: e.name }))}
+                      placeholder={pick("Selecciona ejercicio", "Select exercise")}
+                      options={exercises.map((e) => {
+                        const variant = isVariantExercise(e);
+                        return {
+                          value: e.id.toString(),
+                          label: e.name,
+                          badge: variant ? t("exercises.tagVariant") : t("exercises.tagBase"),
+                          badgeVariant: variant ? "variant" : "base",
+                        };
+                      })}
                       onValueChange={(value) => {
                         setRoutineForm((prev) => ({ ...prev, exerciseId: Number(value) }));
                       }}
                       className="mt-1.5 bg-background/60 border-border focus:ring-primary/40 hover:text-white"
                     />
-                    <div className="text-center mb-5">
+                    <div className="text-center mb-5 mt-1">
                       <button
                         type="button"
                         onClick={() => setShowNewExerciseDialog(true)}
                         className="text-xs sm:text-sm text-muted-foreground transition-colors underline-offset-4"
                       >
-                        ¿No encuentras el ejercicio?{" "}
+                        {pick("¿No encuentras el ejercicio?", "Can't find the exercise?")}{" "}
                         <span className="text-primary-glow font-medium cursor-pointer">
-                          Crea uno
+                          {pick("Crea uno", "Create one")}
                         </span>
                       </button>
                     </div>
@@ -1135,8 +1228,11 @@ function ClientRoutinesPage() {
                     disabled={refreshing}
                     title={
                       pendingExercises.length > 0
-                        ? `Refrescar (${pendingExercises.length} ${pendingExercises.length === 1 ? "" : "s"})`
-                        : "Refrescar lista de ejercicios"
+                        ? pick(
+                            `Refrescar (${pendingExercises.length})`,
+                            `Refresh (${pendingExercises.length})`,
+                          )
+                        : pick("Refrescar lista de ejercicios", "Refresh exercise list")
                     }
                     className="relative h-7 w-7 rounded-md border border-border hover:bg-primary/10 hover:border-primary/50 hover:text-primary-glow"
                   >
@@ -1146,19 +1242,18 @@ function ClientRoutinesPage() {
                     )}
                   </Button>
                 </div>
-                {/* <div className="flex items-center gap-2"></div> */}
               </div>
 
               <div className="grid sm:grid-cols-2 gap-4 mb-5">
                 <div>
                   <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                    Notas del Entrenador
+                    {pick("Notas del Entrenador", "Coach Notes")}
                   </Label>
                   <Textarea
                     value={routineForm.coachNotes}
                     name="coachNotes"
                     onChange={(e) => handleInputChange(e)}
-                    placeholder="Notas"
+                    placeholder={pick("Notas", "Notes")}
                     maxLength={500}
                     className="mt-1.5 bg-background/60 border-border focus-visible:ring-primary/40"
                   />
@@ -1167,17 +1262,17 @@ function ClientRoutinesPage() {
               <div className="grid sm:grid-cols-2 gap-4 mb-5">
                 <div>
                   <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                    Fecha Ejercicio
+                    {pick("Fecha Ejercicio", "Workout Date")}
                   </Label>
                   <DatePicker
                     value={selectedDate}
                     onChange={(date) => setSelectedDate(date)}
-                    placeholder="Fecha Ejercicio"
+                    placeholder={pick("Fecha Ejercicio", "Workout Date")}
                     className="mt-1.5 bg-background/60 border-border focus-visible:ring-primary/40"
                   />
                 </div>
               </div>
-              {/* Botón de Serie Combinada (Link) y Configuración de Descanso Unificado */}
+              {/* Botón de Serie Combinada (Link) */}
               <div className="rounded-xl border border-border/80 bg-background/50 p-3 sm:p-4 mb-4 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                   <Button
@@ -1194,28 +1289,41 @@ function ClientRoutinesPage() {
                     <Link2
                       className={`h-3.5 w-3.5 mr-1.5 ${isSuperSet ? "text-black" : "text-amber-500"}`}
                     />
-                    {isSuperSet ? "Serie Combinada Activada" : "Vincular a Serie Combinada"}
+                    {isSuperSet
+                      ? pick("Serie Combinada Activada", "Superset Enabled")
+                      : pick("Vincular a Serie Combinada", "Link to Superset")}
                   </Button>
                   <span className="text-[11px] text-muted-foreground">
                     {isSuperSet
                       ? hasExistingInSelectedTag
-                        ? `Ejercicio #${effectiveOrder} vinculado a Serie #${effectiveTag}`
-                        : `1er ejercicio de Serie #${effectiveTag}: define el descanso único`
-                      : "Vincula ejercicios en combinación sin descanso entre series"}
+                        ? pick(
+                            `Ejercicio #${effectiveOrder} vinculado a Serie #${effectiveTag}`,
+                            `Exercise #${effectiveOrder} linked to Superset #${effectiveTag}`,
+                          )
+                        : pick(
+                            `1er ejercicio de Serie #${effectiveTag}: define el descanso único`,
+                            `1st exercise of Superset #${effectiveTag}: set shared rest`,
+                          )
+                      : pick(
+                          "Vincula ejercicios en combinación sin descanso entre series",
+                          "Combine exercises back-to-back with shared rest",
+                        )}
                   </span>
                 </div>
 
                 {isSuperSet && (
                   <div className="pt-3 border-t border-border/60 space-y-3 animate-in fade-in-50 duration-200">
-                    {/* Selector de Combinaciones */}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between flex-wrap gap-1">
                         <Label className="text-[11px] font-semibold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
                           <Link2 className="h-3.5 w-3.5" />
-                          Combinación para este día:
+                          {pick("Combinación para este día:", "Superset for this day:")}
                         </Label>
                         <span className="text-[10px] text-muted-foreground">
-                          Puedes crear varias combinaciones (#A, #B, #C...) en el mismo día
+                          {pick(
+                            "Puedes crear varias combinaciones (#A, #B, #C…) en el mismo día",
+                            "You can create multiple supersets (#A, #B, #C…) on the same day",
+                          )}
                         </span>
                       </div>
 
@@ -1236,12 +1344,12 @@ function ClientRoutinesPage() {
                                   : "border-border/80 hover:border-amber-500/50 hover:text-amber-400"
                               }`}
                             >
-                              Serie #{tag} {count > 0 ? `(${count} ej.)` : ""}
+                              {pick(`Serie #${tag}`, `Set #${tag}`)}{" "}
+                              {count > 0 ? pick(`(${count} ej.)`, `(${count} ex.)`) : ""}
                             </Button>
                           );
                         })}
 
-                        {/* Opción para crear una nueva combinación */}
                         {(!existingTags.includes(nextAvailableTag) ||
                           existingTags.length === 0) && (
                           <Button
@@ -1255,31 +1363,41 @@ function ClientRoutinesPage() {
                                 : "border-amber-500/60 text-amber-400 hover:bg-amber-500/10"
                             }`}
                           >
-                            + Nueva Serie (#{nextAvailableTag})
+                            {pick(
+                              `+ Nueva Serie (#${nextAvailableTag})`,
+                              `+ New Superset (#${nextAvailableTag})`,
+                            )}
                           </Button>
                         )}
                       </div>
                     </div>
 
-                    {/* Detalle de la combinación seleccionada */}
                     {hasExistingInSelectedTag ? (
                       <div className="bg-amber-500/10 border border-amber-500/30 rounded-lg p-2.5 flex items-center justify-between gap-3 flex-wrap">
                         <div className="flex items-center gap-2">
                           <span className="h-6 px-2 rounded bg-amber-500 text-black text-xs font-bold flex items-center">
-                            #{effectiveTag} • Ejercicio #{effectiveOrder}
+                            #{effectiveTag} •{" "}
+                            {pick(`Ejercicio #${effectiveOrder}`, `Exercise #${effectiveOrder}`)}
                           </span>
                           <div className="text-xs">
                             <p className="font-medium text-foreground">
-                              Vinculado a Serie Combinada #{effectiveTag} existente
+                              {pick(
+                                `Vinculado a Serie Combinada #${effectiveTag} existente`,
+                                `Linked to existing Superset #${effectiveTag}`,
+                              )}
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              Descanso sincronizado con el 1er ejercicio (
-                              {firstExerciseInSelectedTag?.exerciseName || "Ejercicio #1"})
+                              {pick(
+                                `Descanso sincronizado con el 1er ejercicio (${firstExerciseInSelectedTag?.exerciseName || "Ejercicio #1"})`,
+                                `Rest synced with 1st exercise (${firstExerciseInSelectedTag?.exerciseName || "Exercise #1"})`,
+                              )}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 bg-background/60 px-2.5 py-1 rounded-md border border-border">
-                          <span className="text-[11px] text-muted-foreground">Descanso único:</span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {pick("Descanso único:", "Shared rest:")}
+                          </span>
                           <span className="text-xs font-bold text-amber-400 font-mono">
                             {establishedRestInSelectedTag}s
                           </span>
@@ -1290,15 +1408,20 @@ function ClientRoutinesPage() {
                         <div className="flex items-center justify-between gap-2 flex-wrap">
                           <div className="flex items-center gap-2">
                             <span className="h-6 px-2 rounded bg-amber-500 text-black text-xs font-bold flex items-center">
-                              #{effectiveTag} • Ejercicio #1
+                              #{effectiveTag} • {pick("Ejercicio #1", "Exercise #1")}
                             </span>
                             <Label className="text-[11px] uppercase tracking-widest text-amber-400 font-semibold">
-                              Descanso Único para Serie #{effectiveTag}
+                              {pick(
+                                `Descanso Único para Serie #${effectiveTag}`,
+                                `Shared Rest for Superset #${effectiveTag}`,
+                              )}
                             </Label>
                           </div>
                           <span className="text-[11px] text-muted-foreground">
-                            Reemplaza el descanso en las series de todos los ejercicios de este
-                            bloque
+                            {pick(
+                              "Reemplaza el descanso en las series de todos los ejercicios de este bloque",
+                              "Overrides rest across all sets in this superset block",
+                            )}
                           </span>
                         </div>
 
@@ -1306,7 +1429,7 @@ function ClientRoutinesPage() {
                           <RestTimeInput
                             value={combinedRestTime}
                             onChange={handleCombinedRestTimeChange}
-                            placeholder="Ej. 90"
+                            placeholder={pick("Ej. 90", "e.g. 90")}
                           />
                           <div className="flex items-center gap-1.5 flex-wrap">
                             {["30", "60", "90", "120", "180"].map((time) => (
@@ -1336,11 +1459,13 @@ function ClientRoutinesPage() {
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-display text-base flex items-center gap-2">
                   <Layers className="h-4 w-4 text-primary-glow" />
-                  Series
+                  {pick("Series", "Sets")}
                 </h3>
                 <span className="text-xs text-muted-foreground">
                   {routineForm.dailyExerciseSets.length}{" "}
-                  {routineForm.dailyExerciseSets.length === 1 ? "serie" : "series"}
+                  {routineForm.dailyExerciseSets.length === 1
+                    ? pick("serie", "set")
+                    : pick("series", "sets")}
                 </span>
               </div>
               <div className="space-y-3 mb-3">
@@ -1355,7 +1480,7 @@ function ClientRoutinesPage() {
                           {routineForm.dailyExerciseSets.length - index}
                         </div>
                         <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                          Serie
+                          {pick("Serie", "Set")}
                         </span>
                       </div>
                       <div className="flex items-center gap-1">
@@ -1365,9 +1490,9 @@ function ClientRoutinesPage() {
                           size="sm"
                           onClick={() => copySet(set)}
                           className="h-7 px-2 text-xs text-muted-foreground hover:text-primary-glow hover:bg-primary/10"
-                          title="Copiar valores de esta serie para pegar"
+                          title={pick("Copiar valores de esta serie para pegar", "Copy set values")}
                         >
-                          <Copy className="h-3.5 w-3.5 mr-1" /> Copiar
+                          <Copy className="h-3.5 w-3.5 mr-1" /> {pick("Copiar", "Copy")}
                         </Button>
                         <Button
                           type="button"
@@ -1375,9 +1500,12 @@ function ClientRoutinesPage() {
                           size="sm"
                           onClick={() => duplicateSet(set)}
                           className="h-7 px-2 text-xs text-muted-foreground hover:text-primary-glow hover:bg-primary/10"
-                          title="Duplicar esta serie inmediatamente arriba"
+                          title={pick(
+                            "Duplicar esta serie inmediatamente arriba",
+                            "Duplicate this set at the top",
+                          )}
                         >
-                          <CopyPlus className="h-3.5 w-3.5 mr-1" /> Duplicar
+                          <CopyPlus className="h-3.5 w-3.5 mr-1" /> {pick("Duplicar", "Duplicate")}
                         </Button>
                         <Button
                           type="button"
@@ -1386,7 +1514,7 @@ function ClientRoutinesPage() {
                           className="text-destructive hover:bg-destructive/10 hover:text-destructive disabled:opacity-30 h-7 w-7 p-0"
                           onClick={() => removeSet(set.id.toString())}
                           disabled={routineForm.dailyExerciseSets.length === 1}
-                          title="Eliminar serie"
+                          title={pick("Eliminar serie", "Remove set")}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -1395,7 +1523,7 @@ function ClientRoutinesPage() {
                     <div className="grid sm:grid-cols-3 gap-3 mb-3">
                       <div>
                         <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                          Repeticiones
+                          {pick("Repeticiones", "Repetitions")}
                         </Label>
                         <Input
                           value={set.targetReps}
@@ -1412,7 +1540,7 @@ function ClientRoutinesPage() {
                       </div>
                       <div>
                         <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                          <Layers className="h-3 w-3" /> Peso
+                          <Layers className="h-3 w-3" /> {pick("Peso", "Weight")}
                         </Label>
                         <WeightInput
                           value={set.targetWeight}
@@ -1422,8 +1550,12 @@ function ClientRoutinesPage() {
                       </div>
                       <div>
                         <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                          <Repeat className="h-3 w-3" /> Descanso{" "}
-                          {isSuperSet && <span className="text-amber-400 text-[9px]">(Fijo)</span>}
+                          <Repeat className="h-3 w-3" /> {pick("Descanso", "Rest")}{" "}
+                          {isSuperSet && (
+                            <span className="text-amber-400 text-[9px]">
+                              ({pick("Fijo", "Locked")})
+                            </span>
+                          )}
                         </Label>
                         <RestTimeInput
                           value={set.restTime}
@@ -1443,7 +1575,9 @@ function ClientRoutinesPage() {
                   className="w-full flex-1 border-dashed border-primary/40 hover:bg-primary/10 hover:border-primary/60"
                 >
                   <Plus className="h-4 w-4 mr-1 text-white" />{" "}
-                  <span className="text-white">Añadir otro set (arriba)</span>
+                  <span className="text-white">
+                    {pick("Añadir otro set (arriba)", "Add another set (at top)")}
+                  </span>
                 </Button>
                 {copiedSet && (
                   <Button
@@ -1451,10 +1585,10 @@ function ClientRoutinesPage() {
                     onClick={pasteSet}
                     variant="outline"
                     className="w-full sm:w-auto border-primary/60 bg-primary/10 hover:bg-primary/20 text-primary-glow"
-                    title="Pegar la serie copiada arriba"
+                    title={pick("Pegar la serie copiada arriba", "Paste copied set at top")}
                   >
-                    <ClipboardPaste className="h-4 w-4 mr-1.5" /> Pegar serie (
-                    {copiedSet.targetReps} reps •{" "}
+                    <ClipboardPaste className="h-4 w-4 mr-1.5" />{" "}
+                    {pick("Pegar serie", "Paste set")} ({copiedSet.targetReps} reps •{" "}
                     {formatWeightWithEquivalent(copiedSet.targetWeight)})
                   </Button>
                 )}
@@ -1468,10 +1602,16 @@ function ClientRoutinesPage() {
                     className="text-xs text-muted-foreground hover:text-destructive mr-auto"
                     onClick={() => {
                       resetForm();
-                      notify.info("Borrador limpiado", "Se han restablecido los campos del ejercicio");
+                      notify.info(
+                        pick("Borrador limpiado", "Draft cleared"),
+                        pick(
+                          "Se han restablecido los campos del ejercicio",
+                          "Exercise fields have been reset",
+                        ),
+                      );
                     }}
                   >
-                    Limpiar campos
+                    {pick("Limpiar campos", "Clear fields")}
                   </Button>
                 )}
                 <Button
@@ -1479,7 +1619,7 @@ function ClientRoutinesPage() {
                   className="border-border hover:text-white"
                   onClick={cancelOrCloseForm}
                 >
-                  Cancelar
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   onClick={isUpdating ? handleUpdateRoutine : handleSaveRoutine}
@@ -1489,12 +1629,16 @@ function ClientRoutinesPage() {
                   {savedRoutine ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      {isUpdating ? "Actualizando rutina..." : "Guardando rutina..."}
+                      {isUpdating
+                        ? pick("Actualizando rutina…", "Updating routine…")
+                        : pick("Guardando rutina…", "Saving routine…")}
                     </>
                   ) : (
                     <>
                       <Save className="h-4 w-4 mr-1" />{" "}
-                      {isUpdating ? "Actualizar rutina" : "Guardar rutina"}
+                      {isUpdating
+                        ? pick("Actualizar rutina", "Update routine")
+                        : pick("Guardar rutina", "Save routine")}
                     </>
                   )}
                 </Button>
@@ -1508,10 +1652,13 @@ function ClientRoutinesPage() {
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] uppercase tracking-[0.25em] text-primary-glow leading-tight">
-                  Fecha de los ejercicios
+                  {pick("Fecha de los ejercicios", "Workout date")}
                 </p>
                 <p className="text-xs text-muted-foreground truncate">
-                  Selecciona día para buscar rutinas asignadas a esa fecha.
+                  {pick(
+                    "Selecciona día para buscar rutinas asignadas a esa fecha.",
+                    "Select a day to view routines assigned to that date.",
+                  )}
                 </p>
               </div>
             </div>
@@ -1519,7 +1666,7 @@ function ClientRoutinesPage() {
               <DatePicker
                 value={selectedDateSearch}
                 onChange={(date) => handleSearchDatePickerDate(date)}
-                placeholder="Elegir fecha"
+                placeholder={pick("Elegir fecha", "Choose date")}
                 size="lg"
                 className="mt-1.5 bg-background/60 border-border focus-visible:ring-primary/40"
               />
@@ -1529,25 +1676,28 @@ function ClientRoutinesPage() {
           <div className="mb-4 flex items-center justify-between">
             <h2 className="font-display text-xl sm:text-2xl flex items-center gap-2">
               <Dumbbell className="h-5 w-5 text-primary-glow" />
-              Rutinas asignadas
+              {pick("Rutinas asignadas", "Assigned routines")}
             </h2>
             <span className="text-xs text-muted-foreground">
-              {routines.length} {routines.length === 1 ? "rutina" : "rutinas"}
+              {routines.length}{" "}
+              {routines.length === 1 ? pick("rutina", "routine") : pick("rutinas", "routines")}
             </span>
           </div>
           {routines.length === 0 ? (
             <Card className="bg-gradient-card border-border p-10 text-center">
               <p className="text-muted-foreground mb-4">
-                Este cliente todavía no tiene rutinas asignadas.
+                {pick(
+                  "Este cliente todavía no tiene rutinas asignadas.",
+                  "This client does not have routines assigned yet.",
+                )}
               </p>
               <Button
                 onClick={handleAdd}
                 variant="outline"
                 className="border-primary/40 hover:bg-primary/10 hover:text-white"
               >
-                <Plus className="h-4 w-4 mr-1" /> Crear la primera
+                <Plus className="h-4 w-4 mr-1" /> {pick("Crear la primera", "Create the first one")}
               </Button>
-              {/* {isLoading && <SpinnerOverlay />} */}
             </Card>
           ) : (
             <div className="space-y-3">
@@ -1559,7 +1709,6 @@ function ClientRoutinesPage() {
 
                 const isFutureRoutine = todayFormatted <= routineDayFormatted;
 
-                // Grupo de combinación al que pertenece este ejercicio
                 const superSetTag = (routine.superSetTag || "").trim();
                 const superSetGroup = superSetTag
                   ? routines
@@ -1582,9 +1731,9 @@ function ClientRoutinesPage() {
                 const prevRoutine = index > 0 ? routines[index - 1] : null;
                 const isNewSuperSetBlock = Boolean(
                   superSetTag &&
-                  (!prevRoutine ||
-                    (prevRoutine.superSetTag || "").trim().toLowerCase() !==
-                      superSetTag.toLowerCase()),
+                    (!prevRoutine ||
+                      (prevRoutine.superSetTag || "").trim().toLowerCase() !==
+                        superSetTag.toLowerCase()),
                 );
 
                 return (
@@ -1597,7 +1746,7 @@ function ClientRoutinesPage() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <Link2 className="h-4 w-4 text-amber-400 shrink-0" />
                           <span className="font-bold tracking-wide uppercase text-[11px]">
-                            Bloque Combinado #{superSetTag}
+                            {pick(`Bloque Combinado #${superSetTag}`, `Superset Block #${superSetTag}`)}
                           </span>
                           <span className="text-amber-200/80">
                             • {superSetGroup.map((r) => r.exerciseName).join(" + ")}
@@ -1607,7 +1756,10 @@ function ClientRoutinesPage() {
                           variant="outline"
                           className="border-amber-500/40 text-amber-300 bg-amber-500/10 text-[10px]"
                         >
-                          {totalInSuperSet} ejercicios vinculados
+                          {pick(
+                            `${totalInSuperSet} ejercicios vinculados`,
+                            `${totalInSuperSet} linked exercises`,
+                          )}
                         </Badge>
                       </div>
                     )}
@@ -1646,10 +1798,16 @@ function ClientRoutinesPage() {
                             {isSuperSet && (
                               <Badge className="bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 border-amber-500/40 gap-1.5 text-xs py-0.5 px-2.5 font-semibold shadow-sm">
                                 <Link2 className="h-3.5 w-3.5 text-amber-400" />
-                                <span>Serie Combinada #{superSetTag}</span>
+                                <span>
+                                  {pick(`Serie Combinada #${superSetTag}`, `Superset #${superSetTag}`)}
+                                </span>
                                 {routine.superSetOrder && (
                                   <span className="text-amber-200/90 font-normal">
-                                    • Ejercicio {routine.superSetOrder} de {totalInSuperSet}
+                                    •{" "}
+                                    {pick(
+                                      `Ejercicio ${routine.superSetOrder} de ${totalInSuperSet}`,
+                                      `Exercise ${routine.superSetOrder} of ${totalInSuperSet}`,
+                                    )}
                                   </span>
                                 )}
                               </Badge>
@@ -1658,7 +1816,9 @@ function ClientRoutinesPage() {
 
                           {isSuperSet && groupPartners.length > 0 && (
                             <div className="flex items-center gap-1.5 mt-1 text-[11px] text-amber-200/90 flex-wrap">
-                              <span className="text-muted-foreground">Combinado con:</span>
+                              <span className="text-muted-foreground">
+                                {pick("Combinado con:", "Paired with:")}
+                              </span>
                               <span className="font-semibold text-amber-300">
                                 {groupPartners.map((p) => p.exerciseName).join(" + ")}
                               </span>
@@ -1671,25 +1831,30 @@ function ClientRoutinesPage() {
                               {(() => {
                                 const fechaCruda = routine.scheduledDate;
 
-                                if (!fechaCruda) return <span>Sin fecha asignada</span>;
+                                if (!fechaCruda) {
+                                  return <span>{pick("Sin fecha asignada", "No date assigned")}</span>;
+                                }
 
                                 const parsedDate = new Date(fechaCruda);
                                 const esValida = !isNaN(parsedDate.getTime());
 
                                 return esValida ? (
                                   <>
-                                    <span>Asignada para: </span>
+                                    <span>{pick("Asignada para: ", "Scheduled for: ")}</span>
                                     <span className="font-semibold text-foreground">
-                                      {parsedDate.toLocaleDateString("es-ES", {
-                                        day: "2-digit",
-                                        month: "2-digit",
-                                        year: "numeric",
-                                        timeZone: "UTC",
-                                      })}
+                                      {parsedDate.toLocaleDateString(
+                                        locale === "en" ? "en-US" : "es-ES",
+                                        {
+                                          day: "2-digit",
+                                          month: "2-digit",
+                                          year: "numeric",
+                                          timeZone: "UTC",
+                                        },
+                                      )}
                                     </span>
                                   </>
                                 ) : (
-                                  <span>Cargando fecha...</span>
+                                  <span>{pick("Cargando fecha…", "Loading date…")}</span>
                                 );
                               })()}
                             </span>
@@ -1702,7 +1867,7 @@ function ClientRoutinesPage() {
                             className="border-border hover:border-primary/50 hover:bg-primary/10 hover:text-white"
                             onClick={() => handleViewExerciseDetails(routine)}
                           >
-                            <Eye className="h-4 w-4 mr-1" /> Ver
+                            <Eye className="h-4 w-4 mr-1" /> {pick("Ver", "View")}
                             <ChevronRight className="h-3 w-3 ml-0.5 opacity-60" />
                           </Button>
                           {isFutureRoutine && (
@@ -1725,12 +1890,14 @@ function ClientRoutinesPage() {
                                 <Link2 className="h-4 w-4 text-amber-400 shrink-0" />
                                 <div>
                                   <p className="font-semibold text-amber-300">
-                                    Serie Combinada #{superSetTag} • Ejercicio #
-                                    {routine.superSetOrder ?? 1}
+                                    {pick(
+                                      `Serie Combinada #${superSetTag} • Ejercicio #${routine.superSetOrder ?? 1}`,
+                                      `Superset #${superSetTag} • Exercise #${routine.superSetOrder ?? 1}`,
+                                    )}
                                   </p>
                                   {groupPartners.length > 0 && (
                                     <p className="text-[11px] text-muted-foreground">
-                                      Ejercicios vinculados:{" "}
+                                      {pick("Ejercicios vinculados: ", "Linked exercises: ")}
                                       {superSetGroup.map((r) => r.exerciseName).join(" + ")}
                                     </p>
                                   )}
@@ -1740,18 +1907,21 @@ function ClientRoutinesPage() {
                                 variant="outline"
                                 className="border-amber-500/40 text-amber-300 bg-background/50 text-[10px]"
                               >
-                                Descanso único al finalizar la ronda
+                                {pick(
+                                  "Descanso único al finalizar la ronda",
+                                  "Shared rest at end of round",
+                                )}
                               </Badge>
                             </div>
                           )}
                           <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3">
                             <div>
                               <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                                Notas del Cliente
+                                {pick("Notas del Cliente", "Client Notes")}
                               </Label>
                               <Textarea
                                 value={routine.studentNotes || ""}
-                                placeholder="notas del cliente"
+                                placeholder={pick("Notas del cliente", "Client notes")}
                                 className="mt-1.5 bg-background/60 border-border focus-visible:ring-primary/40"
                                 disabled
                               />
@@ -1768,7 +1938,7 @@ function ClientRoutinesPage() {
                                     {getExerciseSetForm.length - index}
                                   </div>
                                   <span className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                                    Serie
+                                    {pick("Serie", "Set")}
                                   </span>
                                 </div>
                                 {isFutureRoutine && (
@@ -1786,7 +1956,7 @@ function ClientRoutinesPage() {
                               <div className="grid sm:grid-cols-2 gap-3 mb-3">
                                 <div>
                                   <Label className="text-[10px] uppercase tracking-widest text-muted-foreground">
-                                    Repeticiones
+                                    {pick("Repeticiones", "Repetitions")}
                                   </Label>
                                   <Input
                                     value={exerciseSet.targetReps || ""}
@@ -1804,7 +1974,7 @@ function ClientRoutinesPage() {
                               <div className="grid grid-cols-3 gap-2 sm:gap-3">
                                 <div>
                                   <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                                    <Layers className="h-3 w-3" /> Peso
+                                    <Layers className="h-3 w-3" /> {pick("Peso", "Weight")}
                                   </Label>
                                   <WeightInput
                                     value={exerciseSet.targetWeight || ""}
@@ -1819,7 +1989,7 @@ function ClientRoutinesPage() {
                                 </div>
                                 <div>
                                   <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                                    <Repeat className="h-3 w-3" /> Descanso
+                                    <Repeat className="h-3 w-3" /> {pick("Descanso", "Rest")}
                                   </Label>
                                   <RestTimeInput
                                     value={exerciseSet.restTime || ""}
@@ -1834,7 +2004,10 @@ function ClientRoutinesPage() {
                                 </div>
                                 <div>
                                   <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                                    Repeticiones Logradas por el Cliente
+                                    {pick(
+                                      "Repeticiones Logradas por el Cliente",
+                                      "Client Completed Reps",
+                                    )}
                                   </Label>
                                   <Input
                                     type="number"
@@ -1855,7 +2028,11 @@ function ClientRoutinesPage() {
                               <div className="grid grid-cols-2 gap-2 sm:gap-3 mt-3">
                                 <div>
                                   <Label className="text-[10px] uppercase tracking-widest text-muted-foreground flex items-center gap-1">
-                                    <Layers className="h-3 w-3" /> Peso Logrado por el Cliente (kg)
+                                    <Layers className="h-3 w-3" />{" "}
+                                    {pick(
+                                      "Peso Logrado por el Cliente (kg)",
+                                      "Client Completed Weight (kg)",
+                                    )}
                                   </Label>
                                   <Input
                                     type="number"
@@ -1884,7 +2061,7 @@ function ClientRoutinesPage() {
                                 onClick={() => handleEnableEdit(routine)}
                               >
                                 <Pencil className="h-4 w-4 mr-1.5" />
-                                Editar
+                                {t("common.edit")}
                               </Button>
                             )}
                             <Button
@@ -1894,7 +2071,7 @@ function ClientRoutinesPage() {
                                 setGetShowForm("");
                               }}
                             >
-                              Cerrar
+                              {t("common.close")}
                             </Button>
                           </div>
                         </div>
@@ -1913,21 +2090,24 @@ function ClientRoutinesPage() {
           <AlertDialogContent className="bg-popover/95 backdrop-blur-xl border-border">
             <AlertDialogHeader>
               <AlertDialogTitle className="font-display text-2xl">
-                ¿Eliminar rutina?
+                {pick("¿Eliminar rutina?", "Delete routine?")}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                Vas a eliminar{" "}
-                <span className="text-foreground font-medium">{pendingDelete?.exerciseName}</span>{" "}
-                de {client.name}. Esta acción no se puede deshacer.
+                {pick("Vas a eliminar ", "You are about to remove ")}
+                <span className="text-foreground font-medium">{pendingDelete?.exerciseName}</span>
+                {pick(
+                  ` de ${client.name}. Esta acción no se puede deshacer.`,
+                  ` from ${client.name}. This action cannot be undone.`,
+                )}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel className="border-border">Cancelar</AlertDialogCancel>
+              <AlertDialogCancel className="border-border">{t("common.cancel")}</AlertDialogCancel>
               <AlertDialogAction
                 onClick={confirmDelete}
                 className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
               >
-                Eliminar
+                {t("common.delete")}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -1943,11 +2123,13 @@ function ClientRoutinesPage() {
             <DialogHeader>
               <DialogTitle className="font-display text-2xl flex items-center gap-2">
                 <Sparkles className="h-5 w-5 text-primary-glow" />
-                Crear ejercicio
+                {t("exercises.createExerciseBtn")}
               </DialogTitle>
               <DialogDescription>
-                Añade un ejercicio nuevo. Después pulsa el botón de refrescar para verlo en la
-                lista.
+                {pick(
+                  "Añade un ejercicio nuevo. Después pulsa el botón de refrescar para verlo en la lista.",
+                  "Add a new exercise. Then click refresh to see it in the list.",
+                )}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-2">
@@ -1956,7 +2138,7 @@ function ClientRoutinesPage() {
                   className="text-[11px] uppercase tracking-widest text-muted-foreground"
                   htmlFor="muscleGroup"
                 >
-                  Grupo Muscular
+                  {pick("Grupo Muscular", "Muscle Group")}
                 </Label>
                 <Select
                   value={newExerciseForm.muscleGroupId ? String(newExerciseForm.muscleGroupId) : ""}
@@ -1965,7 +2147,9 @@ function ClientRoutinesPage() {
                   }}
                 >
                   <SelectTrigger id="muscleGroup" className="bg-input/60">
-                    <SelectValue placeholder="Selecciona el grupo Muscular" />
+                    <SelectValue
+                      placeholder={pick("Selecciona el grupo muscular", "Select muscle group")}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {muscleGroups?.map((m) => (
@@ -1978,13 +2162,13 @@ function ClientRoutinesPage() {
               </div>
               <div>
                 <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                  Nombre del ejercicio
+                  {pick("Nombre del ejercicio", "Exercise name")}
                 </Label>
                 <Input
                   value={newExerciseForm.name}
                   name="name"
                   onChange={(e) => handleInputChange(e, true)}
-                  placeholder="Press inclinado con mancuernas"
+                  placeholder={t("exercises.fieldNamePlaceholder")}
                   maxLength={80}
                   autoFocus
                   className="mt-1.5 bg-background/60 border-border focus-visible:ring-primary/40"
@@ -1993,20 +2177,22 @@ function ClientRoutinesPage() {
               </div>
               <div>
                 <Label className="text-[11px] uppercase tracking-widest text-muted-foreground">
-                  Descripción (opcional)
+                  {pick("Descripción (opcional)", "Description (optional)")}
                 </Label>
                 <Input
                   value={newExerciseForm.description || ""}
                   name="description"
                   onChange={(e) => handleInputChange(e, true)}
-                  placeholder="Instrucciones o notas del ejercicio"
+                  placeholder={pick(
+                    "Instrucciones o notas del ejercicio",
+                    "Instructions or exercise notes",
+                  )}
                   maxLength={150}
                   className="mt-1.5 bg-background/60 border-border focus-visible:ring-primary/40"
                   disabled={saved || isUploadingVideo}
                 />
               </div>
 
-              {/* Selector de Video Demostrativo (Actividad T-20 / SCRUM-15) */}
               <ExerciseVideoSelector
                 videoMode={newExerciseVideoMode}
                 onVideoModeChange={setNewExerciseVideoMode}
@@ -2028,7 +2214,7 @@ function ClientRoutinesPage() {
                 onClick={() => setShowNewExerciseDialog(false)}
                 disabled={saved || isUploadingVideo}
               >
-                Cancelar
+                {t("common.cancel")}
               </Button>
               <Button
                 onClick={handleSaveNewExercise}
@@ -2038,11 +2224,11 @@ function ClientRoutinesPage() {
                 {saved || isUploadingVideo ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />
-                    {isUploadingVideo ? "Subiendo video..." : "Guardando..."}
+                    {isUploadingVideo ? t("exercises.uploadingVideoBtn") : t("common.saving")}
                   </>
                 ) : (
                   <>
-                    <Save className="h-4 w-4 mr-1" /> Guardar
+                    <Save className="h-4 w-4 mr-1" /> {t("common.save")}
                   </>
                 )}
               </Button>

@@ -4,11 +4,12 @@ import { RegisterCredentials } from "@/types/auth";
 import { PhoneCode } from "@/types/general";
 import { getCountries } from "@/services/general.service";
 import { notify } from "@/components/NotificationCenter";
-import { Coach, Student } from "@/types/user";
+import { Student } from "@/types/user";
 import { createStudent } from "@/services/user.service";
 import { SpinnerOverlay } from "@/components/Spinner";
 import { CountryDto } from "@/dtos/countryDto";
 import { RegistrationForm } from "@/components/forms/RegistrationForm";
+import { pickLocale, useTranslation } from "@/i18n";
 
 type RegisterSearch = {
   coachId?: string;
@@ -17,8 +18,14 @@ type RegisterSearch = {
 export const Route = createFileRoute("/register-info")({
   head: () => ({
     meta: [
-      { title: "Información Personal — PYROSFIT" },
-      { name: "description", content: "Completa tu información personal en PYROSFIT" },
+      { title: pickLocale("Información Personal — PYROSFIT", "Personal Information — PYROSFIT") },
+      {
+        name: "description",
+        content: pickLocale(
+          "Completa tu información personal en PYROSFIT",
+          "Complete your personal information on PYROSFIT",
+        ),
+      },
     ],
   }),
   loader: async () => {
@@ -28,7 +35,7 @@ export const Route = createFileRoute("/register-info")({
         return { id: c.id, code: c.phoneCode };
       });
 
-      return { countries, phoneCodes: phoneCodes };
+      return { countries, phoneCodes };
     } catch (error) {
       console.error("Error al obtener los países:", error);
       throw error;
@@ -46,6 +53,7 @@ export const Route = createFileRoute("/register-info")({
 function RegisterInfoPage() {
   const { countries, phoneCodes } = Route.useLoaderData();
   const { coachId } = Route.useSearch();
+  const { pick } = useTranslation();
 
   const handleRegisterStudent = async (formData: RegisterCredentials) => {
     try {
@@ -76,10 +84,13 @@ function RegisterInfoPage() {
         });
       }
 
-      notify.created("Usuario registrado!");
+      notify.created(pick("¡Usuario registrado!", "User registered!"));
     } catch (error) {
       console.error("Error al registrar", error);
-      notify.error("Error al registrar", "Intenta de nuevo");
+      notify.error(
+        pick("Error al registrar", "Registration error"),
+        pick("Intenta de nuevo", "Please try again"),
+      );
       throw error;
     }
   };
@@ -89,13 +100,17 @@ function RegisterInfoPage() {
       type="student"
       countries={countries}
       phoneCodes={phoneCodes}
-      title="Información Personal"
-      subtitle="Cuéntanos sobre ti para personalizar tu entrenamiento"
-      successTitle="¡Información guardada!"
+      title={pick("Información Personal", "Personal Information")}
+      subtitle={pick(
+        "Cuéntanos sobre ti para personalizar tu entrenamiento",
+        "Tell us about yourself to personalize your training",
+      )}
+      successTitle={pick("¡Información guardada!", "Information saved!")}
       successMessage={(form) => (
         <>
-          Hemos enviado un enlace de confirmación a{" "}
-          <span className="text-foreground font-medium">{form.email}</span>. Confirma para empezar.
+          {pick("Hemos enviado un enlace de confirmación a ", "We sent a confirmation link to ")}
+          <span className="text-foreground font-medium">{form.email}</span>
+          {pick(". Confirma para empezar.", ". Confirm it to get started.")}
         </>
       )}
       onSubmit={handleRegisterStudent}

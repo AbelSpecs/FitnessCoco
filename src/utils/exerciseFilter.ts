@@ -1,4 +1,5 @@
 import { UserAuth } from "@/types/auth";
+import { translate } from "@/i18n";
 
 /**
  * Determina si el usuario actual es un cliente independiente.
@@ -37,19 +38,47 @@ export function isUserIndependent(user: UserAuth | null | undefined): boolean {
 }
 
 /**
+ * Resuelve el `coachId` que debe enviarse al backend al consultar ejercicios por grupo muscular.
+ * - Entrenador real: su propio `coachId`.
+ * - Cliente con entrenador asignado: `myCoachId`.
+ * - Cliente independiente: `null` (sus ejercicios custom se guardan con `coachId = null` y se filtran por `[studentId:X]`).
+ */
+export function resolveCoachIdForExerciseQuery(
+  user: UserAuth | null | undefined,
+): number | null {
+  if (!user || isUserIndependent(user)) return null;
+  if (user.role === "coach") {
+    const cId = Number(user.coachId);
+    return cId > 0 ? cId : null;
+  }
+  const myCId = Number(user.myCoachId);
+  return myCId > 0 ? myCId : null;
+}
+
+/**
+ * Determina si un ejercicio pertenece a una variante/personalizado (del entrenador o alumno)
+ * frente a la biblioteca base de PyrosFit.
+ */
+export function isVariantExercise(exercise: {
+  isCustom?: boolean;
+  coachId?: number | null;
+}): boolean {
+  return Boolean(exercise.isCustom) || (Number(exercise.coachId) > 0);
+}
+
+/**
  * Agrega el tag del studentId al final de la descripción del ejercicio.
  * Ejemplo: "Hacer con pausa abajo [studentId:15]"
  */
 export function formatExerciseDescriptionWithStudentId(
   description: string | null | undefined,
-  studentId: number | string
+  studentId: number | string,
 ): string {
   const baseDesc = (description || "").trim();
   const idStr = String(studentId).trim();
   if (!idStr || idStr === "0") return baseDesc;
 
   const tag = `[studentId:${idStr}]`;
-  // Si ya tiene el tag, no duplicarlo
   if (baseDesc.includes(tag)) {
     return baseDesc;
   }
@@ -57,35 +86,54 @@ export function formatExerciseDescriptionWithStudentId(
 }
 
 /**
- * Limpia el tag de studentId de la descripción para mostrar un texto limpio en la interfaz.
+ * Limpia el tag de studentId y normaliza puntuación/HTML residual de la descripción
+ * para mostrar un texto limpio en la interfaz.
  */
 export function cleanExerciseDescription(description: string | null | undefined): string {
   if (!description) return "";
-  return description.replace(/\[student(?:Id)?:\s*\d+\]/gi, "").trim();
+  let text = description.replace(/\[student(?:Id)?:\s*\d+\]/gi, " ");
+  text = text.replace(/<[^>]*>/g, " ");
+  text = text.replace(/([.,:;!?])([A-Za-z\u00C0-\u00FF])/g, "$1 $2");
+  text = text.replace(/([:;!?])(\d)/g, "$1 $2");
+  text = text.replace(/(?<!\d)([.,])(\d)/g, "$1 $2");
+  text = text.replace(/[ \t]+/g, " ").trim();
+  return text;
 }
 
 /**
  * Filtra la lista de ejercicios según el usuario y alcance:
- * - Si es entrenador o cliente con entrenador asignado: no filtra por studentId (ve el catálogo normal).
- * - Si es cliente independiente: ve todos los ejercicios del sistema (isCustom = false)
- *   y ÚNICAMENTE sus propios ejercicios personalizados (que contienen su studentId en la descripción).
+ * - Entrenador: ve la biblioteca base de PyrosFit (`!isCustom && !coachId`) y ÚNICAMENTE sus propios ejercicios (`coachId == user.coachId`).
+ * - Cliente con entrenador asignado: ve la biblioteca base y los ejercicios de su entrenador (`coachId == user.myCoachId`).
+ * - Cliente independiente: ve la biblioteca base y ÚNICAMENTE sus propios ejercicios personalizados (`[studentId:X]` en la descripción).
  */
 export function filterExercisesForUser<
-  T extends { isCustom?: boolean; description?: string | null }
+  T extends { isCustom?: boolean; coachId?: number | null; description?: string | null },
 >(
   exercisesList: T[],
   user: UserAuth | null | undefined,
-  currentStudentId?: number | string
+  currentStudentId?: number | string,
 ): T[] {
+  const isBaseLibrary = (exercise: T) =>
+    !exercise.isCustom && (!exercise.coachId || Number(exercise.coachId) === 0);
+
   if (!isUserIndependent(user)) {
-    return exercisesList;
+    const effectiveCoachId = resolveCoachIdForExerciseQuery(user);
+    return exercisesList.filter((exercise) => {
+      if (isBaseLibrary(exercise)) {
+        return true;
+      }
+      if (effectiveCoachId && effectiveCoachId > 0) {
+        return Number(exercise.coachId) === effectiveCoachId;
+      }
+      return false;
+    });
   }
 
   const effectiveId = String(currentStudentId || user?.studentId || "").trim();
 
   return exercisesList.filter((exercise) => {
-    // 1. Ejercicios globales / base de Pyrosfit: visibles para todos
-    if (!exercise.isCustom) {
+    // 1. Ejercicios globales / base de PyrosFit: visibles para todos
+    if (isBaseLibrary(exercise)) {
       return true;
     }
 
@@ -96,7 +144,11 @@ export function filterExercisesForUser<
     }
 
     const regex = new RegExp(`\\[student(?:Id)?:\\s*${effectiveId}\\]`, "i");
-    return regex.test(desc) || desc.includes(`studentId:${effectiveId}`) || desc.includes(`student:${effectiveId}`);
+    return (
+      regex.test(desc) ||
+      desc.includes(`studentId:${effectiveId}`) ||
+      desc.includes(`student:${effectiveId}`)
+    );
   });
 }
 
@@ -104,11 +156,8 @@ export function filterExercisesForUser<
  * Estructura resultante de agrupar ejercicios por superserie / biseries.
  */
 export interface GroupedExercisesResult<T> {
-  /** Diccionario de grupos indexados por superSetTag (ej. "A", "B") */
   groups: Record<string, T[]>;
-  /** Lista de ejercicios individuales que no pertenecen a ninguna superserie */
   standalone: T[];
-  /** Bloques secuenciales de la rutina para fácil iteración en la UI */
   blocks: RoutineBlock<T>[];
 }
 
@@ -121,7 +170,7 @@ export type RoutineBlock<T> =
  * Ordena los ejercicios dentro de cada superserie por su superSetOrder.
  */
 export function groupExercisesBySuperSet<
-  T extends { superSetTag?: string | null; superSetOrder?: number | null; muscleGroupName?: string }
+  T extends { superSetTag?: string | null; superSetOrder?: number | null; muscleGroupName?: string },
 >(exercisesList: T[]): GroupedExercisesResult<T> {
   const groups: Record<string, T[]> = {};
   const standalone: T[] = [];
@@ -140,12 +189,10 @@ export function groupExercisesBySuperSet<
     }
   });
 
-  // Ordenar los ejercicios dentro de cada grupo por superSetOrder
   Object.keys(groups).forEach((tag) => {
     groups[tag].sort((a, b) => (Number(a.superSetOrder) || 0) - (Number(b.superSetOrder) || 0));
   });
 
-  // Construir bloques preservando el orden de aparición en la rutina
   exercisesList.forEach((ex) => {
     const tag = (ex.superSetTag || "").trim();
     if (tag) {
@@ -153,14 +200,14 @@ export function groupExercisesBySuperSet<
         seenGroups.add(tag);
         const groupExercises = groups[tag];
         const muscleTitles = Array.from(
-          new Set(groupExercises.map((e) => e.muscleGroupName).filter(Boolean))
+          new Set(groupExercises.map((e) => e.muscleGroupName).filter(Boolean)),
         ).join(" + ");
 
         blocks.push({
           type: "superset",
           tag,
           exercises: groupExercises,
-          muscleGroupsTitle: muscleTitles || "Superserie",
+          muscleGroupsTitle: muscleTitles || translate("common.superset"),
         });
       }
     } else {
@@ -178,19 +225,19 @@ export function groupExercisesBySuperSet<
  * Genera el título combinado de grupos musculares para una lista de ejercicios (ej. "Pecho + Espalda").
  */
 export function getMuscleGroupsTitle<T extends { muscleGroupName?: string }>(
-  exercises: T[]
+  exercises: T[],
 ): string {
   const uniqueGroups = Array.from(
-    new Set(exercises.map((e) => e.muscleGroupName).filter(Boolean))
+    new Set(exercises.map((e) => e.muscleGroupName).filter(Boolean)),
   );
-  return uniqueGroups.length > 0 ? uniqueGroups.join(" + ") : "Entrenamiento";
+  return uniqueGroups.length > 0 ? uniqueGroups.join(" + ") : translate("common.workout");
 }
 
 export const SUPERSET_TAG_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
 export function getNextAvailableSuperSetTag(usedTags: string[]): string {
   const upperUsed = new Set(
-    usedTags.map((t) => (t || "").trim().toUpperCase()).filter(Boolean)
+    usedTags.map((t) => (t || "").trim().toUpperCase()).filter(Boolean),
   );
   for (const letter of SUPERSET_TAG_LETTERS) {
     if (!upperUsed.has(letter)) {

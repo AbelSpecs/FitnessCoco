@@ -52,6 +52,8 @@ import { notify } from "@/components/NotificationCenter";
 import { SpinnerOverlay } from "@/components/Spinner";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
 import { isUserDeactivated, markAccountAsDeleted } from "@/utils/deletedAccount";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { pickLocale, useTranslation } from "@/i18n";
 
 export const Route = createFileRoute("/support")({
   validateSearch: (search: Record<string, unknown>): { mode?: "ticket" | "delete" } => ({
@@ -59,11 +61,18 @@ export const Route = createFileRoute("/support")({
   }),
   head: () => ({
     meta: [
-      { title: "Soporte y Gestión de Cuenta — PyrosFit" },
+      {
+        title: pickLocale(
+          "Soporte y Gestión de Cuenta — PyrosFit",
+          "Support & Account Management — PyrosFit",
+        ),
+      },
       {
         name: "description",
-        content:
+        content: pickLocale(
           "Inicia sesión para enviar un ticket de bug o sugerencia, o solicitar la baja de tu cuenta en PyrosFit.",
+          "Sign in to submit a bug report or suggestion ticket, or request account deletion in PyrosFit.",
+        ),
       },
     ],
   }),
@@ -75,6 +84,7 @@ type TicketPlatform = CreateTicketPayload["platform"];
 
 function AccountPortalPage() {
   const { mode } = Route.useSearch();
+  const { t, pick, locale } = useTranslation();
   const authUser = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
 
@@ -86,31 +96,30 @@ function AccountPortalPage() {
       .filter(Boolean)
       .join(" ") ||
     authUser?.email ||
-    "Usuario";
+    t("common.user");
 
   const [userName, setUserName] = useState("");
   const [password, setPassword] = useState("");
   const [step, setStep] = useState<PortalStep>(
-    mode === "ticket" && hasLoggedInSession ? "ticket" : "credentials"
+    mode === "ticket" && hasLoggedInSession ? "ticket" : "credentials",
   );
   const [verifiedUserName, setVerifiedUserName] = useState(
-    mode === "ticket" && hasLoggedInSession ? loggedInDisplayName : ""
+    mode === "ticket" && hasLoggedInSession ? loggedInDisplayName : "",
   );
   const [verifiedEmail, setVerifiedEmail] = useState(
-    mode === "ticket" && hasLoggedInSession ? authUser?.email || "" : ""
+    mode === "ticket" && hasLoggedInSession ? authUser?.email || "" : "",
   );
   const [resolvedUserId, setResolvedUserId] = useState<number | null>(
-    mode === "ticket" && hasLoggedInSession ? loggedInUserId : null
+    mode === "ticket" && hasLoggedInSession ? loggedInUserId : null,
   );
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   const [isConfirmDialogOpen, setIsConfirmDialogOpen] = useState(false);
 
-  // Ticket form state
   const [bugName, setBugName] = useState("");
   const [description, setDescription] = useState("");
-  const [platform, setPlatform] = useState<TicketPlatform>("android");
+  const [platform, setPlatform] = useState<TicketPlatform>("web");
   const [appVersion, setAppVersion] = useState("");
   const [deviceModel, setDeviceModel] = useState("");
   const [myTickets, setMyTickets] = useState<TicketDto[]>([]);
@@ -130,9 +139,7 @@ function AccountPortalPage() {
       .then((tickets) => {
         if (active) setMyTickets(tickets);
       })
-      .catch(() => {
-        // Silencioso si falla la carga previa del historial
-      })
+      .catch(() => {})
       .finally(() => {
         if (active) setIsLoadingTickets(false);
       });
@@ -147,12 +154,12 @@ function AccountPortalPage() {
 
     const trimmedUserName = userName.trim();
     if (!trimmedUserName) {
-      notify.error("Error", "El usuario es obligatorio");
+      notify.error(t("common.error"), t("auth.usernameRequired"));
       return;
     }
 
     if (!password.trim()) {
-      notify.error("Error", "La contraseña es obligatoria");
+      notify.error(t("common.error"), t("auth.passwordRequired"));
       return;
     }
 
@@ -163,19 +170,25 @@ function AccountPortalPage() {
       const userId = Number(data?.id);
 
       if (!userId || isNaN(userId)) {
-        notify.error("Error", "No se pudo identificar la cuenta del usuario.");
+        notify.error(
+          t("common.error"),
+          pick(
+            "No se pudo identificar la cuenta del usuario.",
+            "Could not identify the user account.",
+          ),
+        );
         return;
       }
 
       if (isUserDeactivated(data, null, { id: userId, userName: trimmedUserName })) {
-        notify.error("Cuenta dada de baja", "Esta cuenta ya fue eliminada y no puede ingresar.");
+        notify.error(t("auth.accountDeletedTitle"), t("auth.accountDeletedDesc"));
         return;
       }
 
       const userData = await getUser(userId).catch(() => null);
 
       if (isUserDeactivated(data, userData, { id: userId, userName: trimmedUserName })) {
-        notify.error("Cuenta dada de baja", "Esta cuenta ya fue eliminada y no puede ingresar.");
+        notify.error(t("auth.accountDeletedTitle"), t("auth.accountDeletedDesc"));
         return;
       }
 
@@ -183,14 +196,20 @@ function AccountPortalPage() {
       setVerifiedUserName(userData?.userName || trimmedUserName);
       setVerifiedEmail(userData?.email || "");
       setStep("action-select");
-      notify.success("Cuenta verificada", "Selecciona la acción que deseas realizar.");
+      notify.success(
+        pick("Cuenta verificada", "Account verified"),
+        pick("Selecciona la acción que deseas realizar.", "Select the action you want to perform."),
+      );
     } catch (error: any) {
       console.error("Error al verificar las credenciales:", error);
       const apiMessage =
         error.response?.data?.message ||
         error.response?.data?.title ||
-        "Credenciales inválidas. Verifica tu usuario y contraseña.";
-      notify.error("Error", apiMessage);
+        pick(
+          "Credenciales inválidas. Verifica tu usuario y contraseña.",
+          "Invalid credentials. Check your username and password.",
+        );
+      notify.error(t("common.error"), apiMessage);
     } finally {
       setIsLoading(false);
     }
@@ -217,16 +236,22 @@ function AccountPortalPage() {
 
       setStep("deleted");
       notify.success(
-        "Eliminación confirmada",
-        "Tu cuenta y tus datos han sido dados de baja correctamente."
+        pick("Eliminación confirmada", "Deletion confirmed"),
+        pick(
+          "Tu cuenta y tus datos han sido dados de baja correctamente.",
+          "Your account and data have been permanently removed.",
+        ),
       );
     } catch (error: any) {
       console.error("Error al eliminar los datos del usuario:", error);
       const apiMessage =
         error.response?.data?.message ||
         error.response?.data?.title ||
-        "No se pudo completar la eliminación. Intenta de nuevo más tarde.";
-      notify.error("Error", apiMessage);
+        pick(
+          "No se pudo completar la eliminación. Intenta de nuevo más tarde.",
+          "Could not complete deletion. Please try again later.",
+        );
+      notify.error(t("common.error"), apiMessage);
     } finally {
       setIsDeleting(false);
     }
@@ -235,7 +260,7 @@ function AccountPortalPage() {
   const resetTicketForm = () => {
     setBugName("");
     setDescription("");
-    setPlatform("android");
+    setPlatform("web");
     setAppVersion("");
     setDeviceModel("");
   };
@@ -248,7 +273,6 @@ function AccountPortalPage() {
       const tickets = await getMyTickets(resolvedUserId);
       setMyTickets(tickets);
     } catch {
-      // Si falla la carga previa del historial, no bloqueamos el envío de nuevos tickets
     } finally {
       setIsLoadingTickets(false);
     }
@@ -262,22 +286,34 @@ function AccountPortalPage() {
 
     if (trimmedBugName.length < 3 || trimmedBugName.length > 150) {
       notify.error(
-        "Nombre inválido",
-        "El nombre del bug o sugerencia debe tener entre 3 y 150 caracteres."
+        pick("Nombre inválido", "Invalid title"),
+        pick(
+          "El nombre del bug o sugerencia debe tener entre 3 y 150 caracteres.",
+          "The title must be between 3 and 150 characters.",
+        ),
       );
       return;
     }
 
     if (trimmedDescription.length < 10) {
       notify.error(
-        "Descripción muy corta",
-        "La descripción debe tener al menos 10 caracteres."
+        pick("Descripción muy corta", "Description too short"),
+        pick(
+          "La descripción debe tener al menos 10 caracteres.",
+          "Description must be at least 10 characters long.",
+        ),
       );
       return;
     }
 
     if (!resolvedUserId) {
-      notify.error("Sesión requerida", "Debes validar tu cuenta antes de enviar un ticket.");
+      notify.error(
+        pick("Sesión requerida", "Session required"),
+        pick(
+          "Debes validar tu cuenta antes de enviar un ticket.",
+          "You must verify your account before submitting a ticket.",
+        ),
+      );
       return;
     }
 
@@ -298,14 +334,23 @@ function AccountPortalPage() {
       }
 
       setStep("ticket-sent");
-      notify.success("Ticket enviado", "Tu reporte o sugerencia fue enviado correctamente.");
+      notify.success(
+        pick("Ticket enviado", "Ticket submitted"),
+        pick(
+          "Tu reporte o sugerencia fue enviado correctamente.",
+          "Your report or suggestion was submitted successfully.",
+        ),
+      );
     } catch (error: any) {
       console.error("Error al enviar ticket:", error);
       const apiMessage =
         error.response?.data?.message ||
         error.response?.data?.title ||
-        "No se pudo enviar el ticket. Verifica tu sesión e intenta nuevamente.";
-      notify.error("Error", apiMessage);
+        pick(
+          "No se pudo enviar el ticket. Verifica tu sesión e intenta nuevamente.",
+          "Could not submit the ticket. Check your session and try again.",
+        );
+      notify.error(t("common.error"), apiMessage);
     } finally {
       setIsSubmittingTicket(false);
     }
@@ -326,11 +371,13 @@ function AccountPortalPage() {
       className="min-h-screen flex items-center justify-center bg-background px-4 py-8 relative overflow-hidden"
       style={{ backgroundImage: "var(--gradient-mesh)", backgroundAttachment: "fixed" }}
     >
-      {/* Background glow orb */}
+      <div className="fixed top-4 right-4 z-20">
+        <LanguageSwitcher variant="pill" />
+      </div>
+
       <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-gradient-primary opacity-15 blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-md space-y-6 relative z-10">
-        {/* Brand Header */}
         <div className="flex flex-col items-center gap-3">
           <Link to="/" className="flex flex-col items-center gap-3 group">
             <PyrosLogo
@@ -343,23 +390,24 @@ function AccountPortalPage() {
                 PyrosFit
               </h1>
               <p className="text-[10px] sm:text-xs uppercase tracking-[0.3em] text-primary-glow font-medium mt-1">
-                Soporte y Gestión de Cuenta
+                {pick("Soporte y Gestión de Cuenta", "Support & Account Management")}
               </p>
             </div>
           </Link>
         </div>
 
-        {/* Card */}
         <Card className="rounded-2xl border border-border bg-card/85 backdrop-blur-md p-6 sm:p-8 shadow-elevated">
           {step === "credentials" && (
             <div className="space-y-6">
               <div className="text-center">
                 <h2 className="text-xl font-semibold text-foreground">
-                  Valida tu cuenta
+                  {pick("Valida tu cuenta", "Verify your account")}
                 </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground mt-1.5 leading-relaxed">
-                  Ingresa tu usuario y contraseña para enviar un ticket de bug o sugerencia, o
-                  gestionar la baja de tu cuenta.
+                  {pick(
+                    "Ingresa tu usuario y contraseña para enviar un ticket de bug o sugerencia, o gestionar la baja de tu cuenta.",
+                    "Enter your username and password to submit a bug report or suggestion ticket, or manage account deletion.",
+                  )}
                 </p>
               </div>
 
@@ -369,14 +417,14 @@ function AccountPortalPage() {
                     htmlFor="userName"
                     className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                   >
-                    Usuario
+                    {t("auth.usernameLabel")}
                   </Label>
                   <div className="relative">
                     <Input
                       id="userName"
                       name="userName"
                       type="text"
-                      placeholder="usuario"
+                      placeholder={t("auth.usernamePlaceholder")}
                       value={userName}
                       onChange={(e) => setUserName(e.target.value)}
                       required
@@ -393,7 +441,7 @@ function AccountPortalPage() {
                     htmlFor="password"
                     className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                   >
-                    Contraseña
+                    {t("auth.passwordLabel")}
                   </Label>
                   <div className="relative">
                     <Input
@@ -421,12 +469,12 @@ function AccountPortalPage() {
                   {isLoading ? (
                     <>
                       <RefreshCw className="h-4 w-4 animate-spin" />
-                      <span>Verificando...</span>
+                      <span>{pick("Verificando…", "Verifying…")}</span>
                     </>
                   ) : (
                     <>
                       <LogIn className="h-4 w-4" />
-                      <span>Iniciar sesión y continuar</span>
+                      <span>{pick("Iniciar sesión y continuar", "Sign in and continue")}</span>
                     </>
                   )}
                 </Button>
@@ -438,7 +486,7 @@ function AccountPortalPage() {
                   className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors font-medium"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Volver a Iniciar Sesión</span>
+                  <span>{t("auth.forgotBackToLogin")}</span>
                 </Link>
               </div>
             </div>
@@ -451,9 +499,11 @@ function AccountPortalPage() {
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="font-display text-2xl text-foreground">¿Qué deseas hacer?</h2>
+                <h2 className="font-display text-2xl text-foreground">
+                  {pick("¿Qué deseas hacer?", "What would you like to do?")}
+                </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Sesión verificada como{" "}
+                  {pick("Sesión verificada como ", "Verified session as ")}
                   <strong className="text-foreground">{verifiedUserName}</strong>
                   {verifiedEmail ? (
                     <>
@@ -473,7 +523,9 @@ function AccountPortalPage() {
                   className="w-full gap-2 font-semibold cursor-pointer shadow-glow py-5"
                 >
                   <Bug className="h-4 w-4" />
-                  <span>Enviar Ticket (Bug o Sugerencia)</span>
+                  <span>
+                    {pick("Enviar Ticket (Bug o Sugerencia)", "Submit Ticket (Bug or Suggestion)")}
+                  </span>
                 </Button>
 
                 <Button
@@ -484,7 +536,7 @@ function AccountPortalPage() {
                   className="w-full gap-2 font-semibold cursor-pointer py-5"
                 >
                   <Trash2 className="h-4 w-4" />
-                  <span>Dar de baja mi cuenta</span>
+                  <span>{pick("Dar de baja mi cuenta", "Delete my account")}</span>
                 </Button>
 
                 <Button
@@ -495,7 +547,7 @@ function AccountPortalPage() {
                   className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs gap-1.5"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Usar otra cuenta</span>
+                  <span>{pick("Usar otra cuenta", "Use another account")}</span>
                 </Button>
               </div>
             </div>
@@ -507,9 +559,11 @@ function AccountPortalPage() {
                 <div className="mx-auto h-12 w-12 rounded-2xl bg-primary/10 border border-primary/30 flex items-center justify-center mb-2">
                   <Bug className="h-6 w-6 text-primary" />
                 </div>
-                <h2 className="font-display text-2xl text-foreground">Enviar Ticket</h2>
+                <h2 className="font-display text-2xl text-foreground">
+                  {pick("Enviar Ticket", "Submit Ticket")}
+                </h2>
                 <p className="text-xs text-muted-foreground">
-                  Reporta un bug o envía una sugerencia como{" "}
+                  {pick("Reporta un bug o envía una sugerencia como ", "Report a bug or send a suggestion as ")}
                   <strong className="text-foreground">{verifiedUserName}</strong>.
                 </p>
               </div>
@@ -520,7 +574,7 @@ function AccountPortalPage() {
                     htmlFor="bugName"
                     className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                   >
-                    Nombre del bug o sugerencia *
+                    {pick("Nombre del bug o sugerencia *", "Bug or suggestion title *")}
                   </Label>
                   <Input
                     id="bugName"
@@ -528,7 +582,10 @@ function AccountPortalPage() {
                     type="text"
                     minLength={3}
                     maxLength={150}
-                    placeholder="Ej. Error al guardar rutina o sugerencia de filtro"
+                    placeholder={pick(
+                      "Ej. Error al guardar rutina o sugerencia de filtro",
+                      "e.g. Error saving routine or filter idea",
+                    )}
                     value={bugName}
                     onChange={(e) => setBugName(e.target.value)}
                     required
@@ -541,14 +598,17 @@ function AccountPortalPage() {
                     htmlFor="description"
                     className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                   >
-                    Descripción *
+                    {pick("Descripción *", "Description *")}
                   </Label>
                   <Textarea
                     id="description"
                     name="description"
                     rows={4}
                     minLength={10}
-                    placeholder="Describe detalladamente lo ocurrido o la mejora que te gustaría ver (mín. 10 caracteres)..."
+                    placeholder={pick(
+                      "Describe detalladamente lo ocurrido o la mejora que te gustaría ver (mín. 10 caracteres)…",
+                      "Describe in detail what happened or the improvement you'd like to see (min. 10 characters)…",
+                    )}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     required
@@ -561,20 +621,22 @@ function AccountPortalPage() {
                     htmlFor="platform"
                     className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                   >
-                    Plataforma *
+                    {pick("Plataforma *", "Platform *")}
                   </Label>
                   <Select
                     value={platform}
                     onValueChange={(value) => setPlatform(value as TicketPlatform)}
                   >
                     <SelectTrigger id="platform" className="bg-input/60 focus:border-primary">
-                      <SelectValue placeholder="Selecciona la plataforma" />
+                      <SelectValue
+                        placeholder={pick("Selecciona la plataforma", "Select platform")}
+                      />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="android">Android</SelectItem>
                       <SelectItem value="iphone">iPhone</SelectItem>
                       <SelectItem value="web">Web</SelectItem>
-                      <SelectItem value="todas">Todas</SelectItem>
+                      <SelectItem value="todas">{pick("Todas", "All")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -585,7 +647,7 @@ function AccountPortalPage() {
                       htmlFor="appVersion"
                       className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                     >
-                      Versión
+                      {pick("Versión", "Version")}
                     </Label>
                     <div className="relative">
                       <Input
@@ -593,7 +655,7 @@ function AccountPortalPage() {
                         name="appVersion"
                         type="text"
                         maxLength={50}
-                        placeholder="Ej. 1.2.0"
+                        placeholder={pick("Ej. 1.2.0", "e.g. 1.2.0")}
                         value={appVersion}
                         onChange={(e) => setAppVersion(e.target.value)}
                         className="bg-input/60 pl-9 focus:border-primary"
@@ -607,7 +669,7 @@ function AccountPortalPage() {
                       htmlFor="deviceModel"
                       className="text-xs uppercase tracking-wider text-muted-foreground font-semibold"
                     >
-                      Modelo del dispositivo
+                      {pick("Modelo del dispositivo", "Device model")}
                     </Label>
                     <div className="relative">
                       <Input
@@ -615,7 +677,7 @@ function AccountPortalPage() {
                         name="deviceModel"
                         type="text"
                         maxLength={100}
-                        placeholder="Ej. iPhone 15 / Chrome"
+                        placeholder={pick("Ej. iPhone 15 / Chrome", "e.g. iPhone 15 / Chrome")}
                         value={deviceModel}
                         onChange={(e) => setDeviceModel(e.target.value)}
                         className="bg-input/60 pl-9 focus:border-primary"
@@ -636,12 +698,12 @@ function AccountPortalPage() {
                     {isSubmittingTicket ? (
                       <>
                         <RefreshCw className="h-4 w-4 animate-spin" />
-                        <span>Enviando ticket...</span>
+                        <span>{pick("Enviando ticket…", "Submitting ticket…")}</span>
                       </>
                     ) : (
                       <>
                         <Send className="h-4 w-4" />
-                        <span>Enviar Ticket</span>
+                        <span>{pick("Enviar Ticket", "Submit Ticket")}</span>
                       </>
                     )}
                   </Button>
@@ -660,7 +722,7 @@ function AccountPortalPage() {
                         className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs gap-1.5"
                       >
                         <ArrowLeft className="h-3.5 w-3.5" />
-                        <span>Volver a mi perfil</span>
+                        <span>{pick("Volver a mi perfil", "Back to my profile")}</span>
                       </Button>
                     </Link>
                   ) : (
@@ -673,7 +735,7 @@ function AccountPortalPage() {
                       className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs gap-1.5"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" />
-                      <span>Volver a opciones</span>
+                      <span>{pick("Volver a opciones", "Back to options")}</span>
                     </Button>
                   )}
                 </div>
@@ -683,34 +745,40 @@ function AccountPortalPage() {
                 <div className="pt-3 border-t border-border/50 space-y-2">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="font-semibold uppercase tracking-wider">
-                      Mis tickets recientes
+                      {pick("Mis tickets recientes", "My recent tickets")}
                     </span>
                     {isLoadingTickets && <RefreshCw className="h-3 w-3 animate-spin" />}
                   </div>
                   <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
-                    {myTickets.map((t) => (
+                    {myTickets.map((ticket) => (
                       <div
-                        key={t.id}
+                        key={ticket.id}
                         className="p-2.5 rounded-lg border border-border/60 bg-background/40 text-xs space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium text-foreground truncate">{t.bugName}</span>
+                          <span className="font-medium text-foreground truncate">
+                            {ticket.bugName}
+                          </span>
                           <span
                             className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-medium ${
-                              t.isAddressed
+                              ticket.isAddressed
                                 ? "bg-emerald-500/15 text-emerald-400"
                                 : "bg-amber-500/15 text-amber-400"
                             }`}
                           >
-                            {t.isAddressed ? "Atendido" : "Pendiente"}
+                            {ticket.isAddressed
+                              ? pick("Atendido", "Resolved")
+                              : pick("Pendiente", "Pending")}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                          <span className="uppercase">{t.platform}</span>
+                          <span className="uppercase">{ticket.platform}</span>
                           <span>•</span>
                           <span className="inline-flex items-center gap-1">
                             <Clock className="h-2.5 w-2.5" />
-                            {new Date(t.createdAt).toLocaleDateString()}
+                            {new Date(ticket.createdAt).toLocaleDateString(
+                              locale === "en" ? "en-US" : "es-ES",
+                            )}
                           </span>
                         </div>
                       </div>
@@ -728,17 +796,17 @@ function AccountPortalPage() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium">
-                <span>Ticket Registrado</span>
+                <span>{pick("Ticket Registrado", "Ticket Logged")}</span>
               </div>
 
               <h2 className="font-display text-2xl sm:text-3xl text-foreground">
-                ¡Gracias por tu reporte!
+                {pick("¡Gracias por tu reporte!", "Thank you for your report!")}
               </h2>
 
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-sm">
-                Tu ticket fue enviado correctamente con la cuenta{" "}
-                <strong className="text-foreground">{verifiedUserName}</strong>. Nuestro equipo lo
-                revisará pronto.
+                {pick("Tu ticket fue enviado correctamente con la cuenta ", "Your ticket was submitted under account ")}
+                <strong className="text-foreground">{verifiedUserName}</strong>
+                {pick(". Nuestro equipo lo revisará pronto.", ". Our team will review it soon.")}
               </p>
 
               <div className="w-full space-y-2.5 pt-2">
@@ -753,7 +821,7 @@ function AccountPortalPage() {
                   className="w-full shadow-glow font-medium cursor-pointer gap-2"
                 >
                   <Bug className="h-4 w-4" />
-                  <span>Enviar otro ticket</span>
+                  <span>{pick("Enviar otro ticket", "Submit another ticket")}</span>
                 </Button>
 
                 <Button
@@ -764,7 +832,7 @@ function AccountPortalPage() {
                   className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs gap-1.5"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Volver a opciones</span>
+                  <span>{pick("Volver a opciones", "Back to options")}</span>
                 </Button>
 
                 <Link to="/login" className="w-full block">
@@ -774,7 +842,7 @@ function AccountPortalPage() {
                     size="sm"
                     className="w-full text-xs text-muted-foreground hover:text-foreground cursor-pointer"
                   >
-                    Volver al Inicio de Sesión
+                    {t("auth.forgotBackToLogin")}
                   </Button>
                 </Link>
               </div>
@@ -788,9 +856,11 @@ function AccountPortalPage() {
               </div>
 
               <div className="space-y-1.5">
-                <h2 className="font-display text-2xl text-foreground">Dar de baja cuenta</h2>
+                <h2 className="font-display text-2xl text-foreground">
+                  {pick("Dar de baja cuenta", "Delete account")}
+                </h2>
                 <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-                  Usuario verificado:{" "}
+                  {pick("Usuario verificado: ", "Verified user: ")}
                   <strong className="text-foreground">{verifiedUserName}</strong>
                   {verifiedEmail ? (
                     <>
@@ -804,11 +874,13 @@ function AccountPortalPage() {
               <div className="w-full text-left p-4 rounded-xl border border-destructive/30 bg-destructive/5 text-xs text-muted-foreground leading-relaxed space-y-2">
                 <div className="flex items-center gap-1.5 text-destructive font-semibold">
                   <AlertTriangle className="h-4 w-4 shrink-0" />
-                  <span>Atención: acción permanente</span>
+                  <span>{pick("Atención: acción permanente", "Warning: permanent action")}</span>
                 </div>
                 <p>
-                  Al dar de baja tu cuenta se eliminará tu perfil, historial de entrenamientos,
-                  progreso físico, rachas y demás datos personales asociados en PyrosFit.
+                  {pick(
+                    "Al dar de baja tu cuenta se eliminará tu perfil, historial de entrenamientos, progreso físico, rachas y demás datos personales asociados en PyrosFit.",
+                    "Deleting your account will permanently remove your profile, workout history, physical progress, streaks, and all associated personal data in PyrosFit.",
+                  )}
                 </p>
               </div>
 
@@ -822,7 +894,7 @@ function AccountPortalPage() {
                   className="w-full gap-2 font-semibold cursor-pointer py-5"
                 >
                   <Trash2 className="h-4 w-4" />
-                  <span>Dar de baja y eliminar datos</span>
+                  <span>{pick("Dar de baja y eliminar datos", "Delete account and data")}</span>
                 </Button>
 
                 <Button
@@ -834,7 +906,7 @@ function AccountPortalPage() {
                   className="w-full border-border hover:bg-sidebar-accent cursor-pointer text-xs gap-1.5"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Volver a opciones</span>
+                  <span>{pick("Volver a opciones", "Back to options")}</span>
                 </Button>
               </div>
             </div>
@@ -847,16 +919,20 @@ function AccountPortalPage() {
               </div>
 
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-medium">
-                <span>Eliminación Confirmada</span>
+                <span>{pick("Eliminación Confirmada", "Deletion Confirmed")}</span>
               </div>
 
               <h2 className="font-display text-2xl sm:text-3xl text-foreground">
-                Cuenta dada de baja
+                {pick("Cuenta dada de baja", "Account deleted")}
               </h2>
 
               <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed max-w-sm">
-                Se ha completado la eliminación de los datos asociados a{" "}
-                <strong className="text-foreground">{verifiedUserName}</strong>.
+                {pick(
+                  "Se ha completado la eliminación de los datos asociados a ",
+                  "All data associated with ",
+                )}
+                <strong className="text-foreground">{verifiedUserName}</strong>
+                {pick(".", " has been deleted.")}
               </p>
 
               <Link to="/login" className="w-full block pt-2">
@@ -865,40 +941,42 @@ function AccountPortalPage() {
                   size="lg"
                   className="w-full shadow-glow font-medium cursor-pointer"
                 >
-                  Volver al Inicio de Sesión
+                  {t("auth.forgotBackToLogin")}
                 </Button>
               </Link>
             </div>
           )}
         </Card>
 
-        {/* Footer info */}
         <p className="text-center text-[11px] text-muted-foreground/70">
-          © {new Date().getFullYear()} PyrosFit. Todos los derechos reservados.
+          © {new Date().getFullYear()} PyrosFit.{" "}
+          {pick("Todos los derechos reservados.", "All rights reserved.")}
         </p>
       </div>
 
-      {/* Confirmation Alert Dialog */}
       <AlertDialog open={isConfirmDialogOpen} onOpenChange={setIsConfirmDialogOpen}>
         <AlertDialogContent className="border-border bg-card">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-5 w-5" />
-              <span>¿Confirmar eliminación de datos?</span>
+              <span>{pick("¿Confirmar eliminación de datos?", "Confirm data deletion?")}</span>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Si confirmas esta acción, tu cuenta (<strong>{verifiedUserName}</strong>) y todos tus
-              datos personales serán eliminados permanentemente. Esta operación no se puede
-              deshacer.
+              {pick("Si confirmas esta acción, tu cuenta (", "If you confirm this action, your account (")}
+              <strong>{verifiedUserName}</strong>
+              {pick(
+                ") y todos tus datos personales serán eliminados permanentemente. Esta operación no se puede deshacer.",
+                ") and all your personal data will be permanently deleted. This action cannot be undone.",
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="cursor-pointer">Cancelar</AlertDialogCancel>
+            <AlertDialogCancel className="cursor-pointer">{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleConfirmDeletion}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90 cursor-pointer"
             >
-              Confirmar y eliminar
+              {pick("Confirmar y eliminar", "Confirm and delete")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -908,10 +986,10 @@ function AccountPortalPage() {
         <SpinnerOverlay
           label={
             isDeleting
-              ? "Eliminando datos..."
+              ? pick("Eliminando datos…", "Deleting data…")
               : isSubmittingTicket
-                ? "Enviando ticket..."
-                : "Verificando cuenta..."
+                ? pick("Enviando ticket…", "Submitting ticket…")
+                : pick("Verificando cuenta…", "Verifying account…")
           }
         />
       )}
