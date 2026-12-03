@@ -28,7 +28,6 @@ import {
   CheckCircle2,
   ChevronRight,
   Copy,
-  Globe,
   ImagePlus,
   Link2,
   Pencil,
@@ -39,7 +38,6 @@ import {
   X,
 } from "lucide-react";
 import { Goal, getGoalLabel, goalLabels } from "@/types/goals";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { pickLocale, useTranslation } from "@/i18n";
 import { User } from "@/types/user";
 import {
@@ -1316,34 +1314,6 @@ function Perfil() {
               <CheckCircle2 className="h-4 w-4" /> {t("common.saveChanges")}
             </Button>
           </div>
-        )}
-
-        {/* Language Preference Card */}
-        {isOwnProfile && (
-          <Card className="lg:col-span-3 border-border bg-card/80 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-primary font-semibold text-sm">
-                <Globe className="h-4 w-4 shrink-0" />
-                <span>{pick("Idioma de la aplicación", "Application language")}</span>
-              </div>
-              <p className="text-xs sm:text-sm text-muted-foreground">
-                {pick(
-                  "Elige tu idioma preferido. Se sincronizará automáticamente con tu cuenta y notificaciones.",
-                  "Choose your preferred language. It syncs automatically with your account and notifications.",
-                )}
-              </p>
-            </div>
-            <LanguageSwitcher
-              variant="pill"
-              onChange={(next) => {
-                const langName = next === "en" ? t("common.languageEnglish") : t("common.languageSpanish");
-                notify.success(
-                  t("common.languageUpdated"),
-                  t("common.languageUpdatedDesc", { language: langName }),
-                );
-              }}
-            />
-          </Card>
         )}
 
         {/* Support / Bug & Suggestion Section */}

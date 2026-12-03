@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 import { useLocaleStore } from "@/store/localeStore";
 import { ProfileMenu } from "@/components/ProfileMenu";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Role } from "@/types/auth";
 import { PyrosLogo } from "@/components/brand/PyrosLogo";
 import { isUserIndependent } from "@/utils/exerciseFilter";
@@ -352,10 +353,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="font-display text-xl sm:text-2xl tracking-wider truncate">PYROSFIT</p>
             </div>
 
-            <div className="flex items-center gap-1 sm:gap-2 ml-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
               <Button variant="ghost" size="icon" aria-label={t("nav.notifications")}>
                 <Bell className="h-4 w-4" />
               </Button>
+              <LanguageSwitcher variant="compact" />
               <ProfileMenu initial={user?.firstName?.charAt(0) || "U"} size="sm" align="right" />
             </div>
           </div>

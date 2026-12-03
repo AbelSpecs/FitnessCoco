@@ -6,7 +6,6 @@ import { useAuthStore } from "@/store/authStore";
 import StorageImage from "@/components/StorageImage";
 import { getUser } from "@/services/user.service";
 import { getServeUrl } from "@/services/storage.service";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useTranslation } from "@/i18n";
 
 interface ProfileMenuProps {
@@ -172,7 +171,6 @@ export function ProfileMenu({ initial, size = "md", align = "right" }: ProfileMe
             </div>
           </div>
           <div className="p-1 space-y-0.5">
-            <LanguageSwitcher variant="menu" />
             <Link
               to="/terms"
               onClick={() => setOpen(false)}
